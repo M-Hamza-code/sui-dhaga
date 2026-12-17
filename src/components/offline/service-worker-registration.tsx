@@ -17,23 +17,39 @@
 // on the same port) is actively unregistered instead, together with
 // its caches, so switching back to `npm run dev` can never get stuck
 // behind a stale production Service Worker.
+//
+// Phase 3 (offline shell) — also prefetches /offline's own route via
+// Next's router. sw.js's install-time PRECACHE_URLS only re-fetches
+// /offline's HTML document itself (content-hashed JS chunk filenames
+// aren't knowable ahead of time by a hand-written Service Worker); the
+// JS chunks that document's own enhanced client-side code depends on
+// are only ever cached by sw.js's existing cache-first static-asset
+// handler, and ONLY once the browser actually requests them. Without
+// this line, nothing ever causes that request unless the owner
+// happens to visit /offline directly while online — which they have
+// no reason to do. router.prefetch() is what makes the browser issue
+// that request after a single ordinary online visit to ANY page, so
+// the shell's own JS is already cache-first-cached by the time it's
+// ever actually needed. See the Phase 3 plan's own §3 for why a
+// version bump alone does not achieve this.
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export function ServiceWorkerRegistration() {
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
-      return;
-    }
+  const router = useRouter();
 
+  useEffect(() => {
     if (process.env.NODE_ENV !== "production") {
-      navigator.serviceWorker
-        .getRegistrations()
-        .then((registrations) => {
-          for (const registration of registrations) {
-            registration.unregister().catch(() => {});
-          }
-        })
-        .catch(() => {});
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((registrations) => {
+            for (const registration of registrations) {
+              registration.unregister().catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
       if (typeof caches !== "undefined") {
         caches
           .keys()
@@ -43,10 +59,19 @@ export function ServiceWorkerRegistration() {
       return;
     }
 
-    navigator.serviceWorker.register("/sw.js").catch((err) => {
-      console.error("[pwa] service worker registration failed", err);
-    });
-  }, []);
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((err) => {
+        console.error("[pwa] service worker registration failed", err);
+      });
+    }
+
+    // Independent of Service Worker support — a normal Next.js route
+    // prefetch, which sw.js's own existing cache-first static-asset
+    // handler then opportunistically caches as a side effect on a
+    // browser that does have one. Harmless no-op on a browser with
+    // neither.
+    router.prefetch("/offline");
+  }, [router]);
 
   return null;
 }

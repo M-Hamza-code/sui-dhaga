@@ -37,7 +37,9 @@
     ".next-test-browser/types/**/*.ts",
     ".next-test-restore-upload/types/**/*.ts",
     ".next-test-restore-upload-2/types/**/*.ts",
-    ".next-test-issue1/types/**/*.ts"
+    ".next-test-issue1/types/**/*.ts",
+    ".next-test-phase3-verify/types/**/*.ts",
+    ".next-test-browser-verify/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

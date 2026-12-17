@@ -26,6 +26,28 @@ export const SESSION_COOKIE = {
   maxAge: 60 * 60 * 24 * 7, // 7 days, in seconds
 };
 
+// Phase 1 (offline reopening work) — a separate, deliberately NON-httpOnly
+// cookie set alongside the real session cookie, read later (Phase 3) by a
+// client-side offline shell to decide whether to show cached Dexie data or
+// an honest "connect to the internet to sign in" message. It is COSMETIC
+// ONLY:
+//   - carries no credential, token, user id, email, or role — just a fixed
+//     marker value (see SESSION_HINT_COOKIE_VALUE in auth-actions.ts) whose
+//     only meaning is "a real login happened on this browser, at some point
+//     before this cookie's own expiry";
+//   - is never read by any Server Action, Route Handler, or middleware —
+//     the real httpOnly SESSION_COOKIE above remains the only thing that
+//     ever authorizes anything, exactly as before this file changed;
+//   - shares SESSION_COOKIE's own name (so it inherits the exact same
+//     per-environment isolation .env.test already relies on — a browser
+//     testing against the isolated test server can never collide with a
+//     real app hint cookie or vice versa) and maxAge (same 7-day expiry,
+//     one source of truth, so the two cookies always expire together).
+export const SESSION_HINT_COOKIE = {
+  name: `${SESSION_COOKIE.name}_hint`,
+  maxAge: SESSION_COOKIE.maxAge,
+};
+
 export interface SessionPayload {
   sub: string; // user id
   email: string;

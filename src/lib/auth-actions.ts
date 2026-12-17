@@ -8,8 +8,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { createSessionToken, SESSION_COOKIE } from "@/lib/session";
+import { createSessionToken, SESSION_COOKIE, SESSION_HINT_COOKIE } from "@/lib/session";
 import { checkLoginAllowed, clearLoginAttempts, recordFailedLogin } from "@/lib/login-throttle";
+
+// Phase 1 (offline reopening work) — the ONLY value SESSION_HINT_COOKIE
+// ever holds. Not a token, not an id, not parsed by anything — its mere
+// presence/absence is the entire signal. See SESSION_HINT_COOKIE's own
+// comment in session.ts for the full reasoning.
+const SESSION_HINT_COOKIE_VALUE = "1";
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, "Email is required").email("Enter a valid email"),
@@ -96,6 +102,19 @@ export async function login(formData: FormData): Promise<void> {
     maxAge: SESSION_COOKIE.maxAge,
   });
 
+  // Phase 1 (offline reopening work) — set alongside the real cookie
+  // above, same lifetime, but deliberately NOT httpOnly (client JS needs
+  // to read it later) and carrying no credential/token/user data at all.
+  // Never used by this file, any other Server Action, or middleware to
+  // authorize anything — see SESSION_HINT_COOKIE's own comment.
+  cookies().set(SESSION_HINT_COOKIE.name, SESSION_HINT_COOKIE_VALUE, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_HINT_COOKIE.maxAge,
+  });
+
   // Step 50 — a successful login now lands on the real Dashboard
   // (/overview), not S1 Search/Home. /dashboard itself is completely
   // unchanged and still fully reachable (nav link, "/" shortcut, Escape,
@@ -106,5 +125,10 @@ export async function login(formData: FormData): Promise<void> {
 
 export async function logout(): Promise<void> {
   cookies().delete(SESSION_COOKIE.name);
+  // Phase 1 (offline reopening work) — cleared in lockstep with the real
+  // cookie above, so a device that's signed out never shows a later
+  // offline visitor cached business data; see SESSION_HINT_COOKIE's own
+  // comment in session.ts.
+  cookies().delete(SESSION_HINT_COOKIE.name);
   redirect("/login");
 }

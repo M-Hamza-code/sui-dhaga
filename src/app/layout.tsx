@@ -1,12 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Noto_Naskh_Arabic, Noto_Nastaliq_Urdu } from "next/font/google";
-import { AppShell } from "@/components/app-shell";
 import { GlobalShortcuts } from "@/components/global-shortcuts";
 import { en } from "@/lib/locale";
 import { InitialSyncBootstrap } from "@/components/offline/initial-sync-bootstrap";
 import { SyncQueueBootstrap } from "@/components/offline/sync-queue-bootstrap";
 import { ServiceWorkerRegistration } from "@/components/offline/service-worker-registration";
-import { getSession } from "@/lib/auth";
 import "./globals.css";
 
 // Step 10 — design-system typography foundation. All three are self-hosted
@@ -64,15 +62,11 @@ export const viewport: Viewport = {
   themeColor: "#1F3A63",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // Read once here instead of once per page. getSession() is the same
-  // cheap signed-cookie read every page already performs for its own
-  // auth guard; this adds no database work.
-  const session = await getSession();
   return (
     <html lang="en" dir="ltr">
       <body
@@ -118,18 +112,22 @@ export default async function RootLayout({
             mount pattern as the three components above; renders
             nothing itself. */}
         <ServiceWorkerRegistration />
-        {/* AppShell supplies the persistent navigation rail for every
-            authenticated screen (and renders nothing but its children on
-            /login and /offline). It's mounted here, once, rather than in
-            each page, so no page component had to change. The session
-            email is read in this Server Component and passed down — the
-            same single value PageHeader used to read for SettingsMenu;
-            never a password or token. */}
-        <AppShell email={session?.email ?? null}>
-          <div id="main-content" tabIndex={-1}>
-            {children}
-          </div>
-        </AppShell>
+        {/* Phase 0 (offline reopening work) — AppShell and its session
+            read used to be mounted unconditionally right here, wrapping
+            every single route. They now live in
+            src/app/(app)/layout.tsx instead, scoped to the route group
+            containing /dashboard, /customers, /orders, /settings,
+            /overview, and /dev — the only routes that actually need
+            them. /login, /offline, and /platform are this layout's
+            direct children now and no longer trigger a session read at
+            all, which is the reason for this change: /offline is
+            precached by the Service Worker, and a Server Component's
+            props to a Client Component (AppShell's `email`) are
+            serialized into that cached response regardless of whether
+            the component's own JSX renders them — see the Phase 0 audit
+            finding. AppShell itself, and every route's actual rendered
+            output, are unchanged; only where the session is read moved. */}
+        {children}
       </body>
     </html>
   );

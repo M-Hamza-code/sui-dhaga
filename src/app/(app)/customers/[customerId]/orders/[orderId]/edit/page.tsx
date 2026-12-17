@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { CollarType, BainType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getOrderPrintData } from "@/lib/order-print-data";
+import { parseDefaultPrices } from "@/lib/shop-settings";
 import { fromSnapshot } from "@/lib/measurement-prefill";
 import { coatFromSnapshot } from "@/lib/coat-measurement-prefill";
 import { PageHeader } from "@/components/page-header";
@@ -56,7 +57,7 @@ export default async function EditOrderPage({
 }: {
   params: { customerId: string; orderId: string };
 }) {
-  const [data, pocketOptions, pattiOptions, panchaOptions] = await Promise.all([
+  const [data, pocketOptions, pattiOptions, panchaOptions, shopSettings] = await Promise.all([
     getOrderPrintData(params.customerId, params.orderId),
     prisma.designOption.findMany({
       where: { category: "POCKET", isActive: true },
@@ -70,6 +71,7 @@ export default async function EditOrderPage({
       where: { category: "PANCHA", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
+    prisma.shopSettings.findUnique({ where: { singleton: true } }),
   ]);
 
   if (!data) {
@@ -193,6 +195,7 @@ export default async function EditOrderPage({
           pocketOptions={pocketOptions}
           pattiOptions={pattiOptions}
           panchaOptions={panchaOptions}
+          defaultPrices={parseDefaultPrices(shopSettings?.defaultPrices)}
         />
       </PageContainer>
     </main>

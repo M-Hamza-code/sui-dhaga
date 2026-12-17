@@ -28,7 +28,13 @@
 // connection), never as a substitute for a real, fresh, authenticated
 // page.
 
-const CACHE_VERSION = "v1";
+// Phase 3 (offline shell) — bumped so a returning browser's install step
+// re-fetches a fresh /offline document (its own enhanced client-side code
+// is new). This alone does NOT cache /offline's new JS chunks — see
+// service-worker-registration.tsx's own comment: that's what the new
+// router.prefetch("/offline") call is for, via this file's EXISTING
+// cache-first isStaticAsset() handler below, unchanged.
+const CACHE_VERSION = "v4";
 const SHELL_CACHE = `sui-dhaga-shell-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline";
 
