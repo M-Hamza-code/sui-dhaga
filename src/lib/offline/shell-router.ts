@@ -25,6 +25,7 @@ export type ShellRoute =
   | { kind: "print-preview"; customerId: string; orderId: string }
   | { kind: "work-order"; customerId: string; orderId: string }
   | { kind: "receipt"; customerId: string; orderId: string }
+  | { kind: "settings" }
   // No route matched this pathname (or the root fallback message is the
   // intended content, e.g. no hint cookie) — the shell's existing static
   // "You're offline" card.
@@ -42,6 +43,9 @@ export function matchShellRoute(pathname: string): ShellRoute {
   }
   if (pathname === "/orders") {
     return { kind: "order-board" };
+  }
+  if (pathname === "/settings") {
+    return { kind: "settings" };
   }
 
   let match = pathname.match(/^\/customers\/([^/]+)\/edit\/?$/);

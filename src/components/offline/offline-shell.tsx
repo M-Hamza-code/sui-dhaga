@@ -45,6 +45,8 @@ import { EditOrderView } from "@/components/offline/views/edit-order-view";
 import { PrintPreviewView } from "@/components/offline/views/print-preview-view";
 import { WorkOrderView } from "@/components/offline/views/work-order-view";
 import { ReceiptView } from "@/components/offline/views/receipt-view";
+import { SettingsView } from "@/components/offline/views/settings-view";
+import { OfflineAppShell } from "@/components/offline/offline-app-shell";
 
 function hasSessionHintCookie(): boolean {
   if (typeof document === "undefined") return false;
@@ -111,6 +113,8 @@ function renderRoute(route: ShellRoute): React.ReactNode {
       return <WorkOrderView customerId={route.customerId} orderId={route.orderId} />;
     case "receipt":
       return <ReceiptView customerId={route.customerId} orderId={route.orderId} />;
+    case "settings":
+      return <SettingsView />;
     case "fallback":
       return <FallbackCard />;
   }
@@ -156,5 +160,9 @@ export function OfflineShell() {
 
   const route = matchShellRoute(pathname);
 
-  return <OfflineNavContext.Provider value={navigate}>{renderRoute(route)}</OfflineNavContext.Provider>;
+  return (
+    <OfflineNavContext.Provider value={navigate}>
+      <OfflineAppShell pathname={pathname}>{renderRoute(route)}</OfflineAppShell>
+    </OfflineNavContext.Provider>
+  );
 }

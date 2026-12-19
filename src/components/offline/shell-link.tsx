@@ -12,10 +12,14 @@ export function ShellLink({
   to,
   className,
   children,
+  "aria-label": ariaLabel,
+  title,
 }: {
   to: string;
   className?: string;
   children: React.ReactNode;
+  "aria-label"?: string;
+  title?: string;
 }) {
   const navigate = useOfflineNavigate();
   return (
@@ -23,6 +27,8 @@ export function ShellLink({
       type="button"
       onClick={() => navigate(to)}
       className={className ?? "text-indigo hover:underline"}
+      aria-label={ariaLabel}
+      title={title}
     >
       {children}
     </button>

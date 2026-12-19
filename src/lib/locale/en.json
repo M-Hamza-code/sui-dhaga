@@ -321,7 +321,8 @@
     "languageEnglish": "English",
     "adminEmail": "Admin Email",
     "setupNeededTitle": "Add your shop details",
-    "setupNeededBody": "Receipts and work orders print your shop name, phone, and address at the top. Until these are filled in, customers receive a receipt with no way to contact you."
+    "setupNeededBody": "Receipts and work orders print your shop name, phone, and address at the top. Until these are filled in, customers receive a receipt with no way to contact you.",
+    "offlineReadOnlyNotice": "You're offline — showing the settings last saved on this device. Connect to the internet to make changes."
   },
   "settingsMenu": {
     "profile": "Profile",

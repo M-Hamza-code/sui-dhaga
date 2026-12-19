@@ -63,7 +63,7 @@ console.log("3. Order sub-routes");
 
 console.log("4. Unmatched paths fall back safely");
 check('"/" -> fallback', matchShellRoute("/").kind === "fallback");
-check('"/settings" -> fallback (not in scope for this phase)', matchShellRoute("/settings").kind === "fallback");
+check('"/settings" -> settings (Phase 4 — read-only offline Settings view)', matchShellRoute("/settings").kind === "settings");
 check('"/offline" -> fallback (never routes to itself)', matchShellRoute("/offline").kind === "fallback");
 check('empty string -> fallback, never throws', matchShellRoute("").kind === "fallback");
 

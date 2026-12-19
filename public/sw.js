@@ -34,7 +34,18 @@
 // service-worker-registration.tsx's own comment: that's what the new
 // router.prefetch("/offline") call is for, via this file's EXISTING
 // cache-first isStaticAsset() handler below, unchanged.
-const CACHE_VERSION = "v4";
+//
+// Phase 4 (offline parity fix) — bumped again (v4 -> v5). Production's
+// installed Service Worker had never reinstalled since before commit
+// 51f6d89 (offline Print Preview/Work Order/Receipt) landed — this
+// version string was last touched before that commit — so a real
+// offline test on an already-visited device was very likely still
+// running a Service Worker from before that work (or earlier), serving
+// an /offline document missing some or all of it. Any version-string
+// change forces the browser's install step to re-fetch /offline and
+// activate fresh, the same mechanism the Phase 3 bump above already
+// relied on.
+const CACHE_VERSION = "v5";
 const SHELL_CACHE = `sui-dhaga-shell-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline";
 
