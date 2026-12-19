@@ -42,6 +42,9 @@ import { OrderBoardView } from "@/components/offline/views/order-board-view";
 import { OrderDetailView } from "@/components/offline/views/order-detail-view";
 import { NewOrderView } from "@/components/offline/views/new-order-view";
 import { EditOrderView } from "@/components/offline/views/edit-order-view";
+import { PrintPreviewView } from "@/components/offline/views/print-preview-view";
+import { WorkOrderView } from "@/components/offline/views/work-order-view";
+import { ReceiptView } from "@/components/offline/views/receipt-view";
 
 function hasSessionHintCookie(): boolean {
   if (typeof document === "undefined") return false;
@@ -102,6 +105,12 @@ function renderRoute(route: ShellRoute): React.ReactNode {
       return <OrderDetailView customerId={route.customerId} orderId={route.orderId} />;
     case "order-edit":
       return <EditOrderView customerId={route.customerId} orderId={route.orderId} />;
+    case "print-preview":
+      return <PrintPreviewView customerId={route.customerId} orderId={route.orderId} />;
+    case "work-order":
+      return <WorkOrderView customerId={route.customerId} orderId={route.orderId} />;
+    case "receipt":
+      return <ReceiptView customerId={route.customerId} orderId={route.orderId} />;
     case "fallback":
       return <FallbackCard />;
   }

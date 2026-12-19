@@ -8,10 +8,13 @@
 // order-print-data.ts) already use — never a second, drifting
 // definition of "which style/measurement applies to this suit".
 // OrderStatusForm is reused completely unchanged (already fully
-// local-first since Phase 4). Printing is out of scope here — the print
-// routes are separate Server Components reading Postgres directly and
-// genuinely need a connection; this view does not attempt to replace
-// them.
+// local-first since Phase 4). Receipt/Work Order now link to their own
+// offline shell routes (print-preview-view.tsx/work-order-view.tsx/
+// receipt-view.tsx) via ShellLink, the same entry point the online page's
+// OrderPrintLinks gives those two routes — WhatsApp is the one remaining
+// real link here, deliberately: it genuinely needs a connection, and a
+// real <a> clicked while offline correctly falls through to the existing
+// Service Worker fallback instead of silently pretending to work.
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/ui/page-container";
 import { SectionCard } from "@/components/ui/section-card";
@@ -86,9 +89,28 @@ export function OrderDetailView({ customerId, orderId }: { customerId: string; o
             >
               {en.orderForm.editLinkLabel}
             </ShellLink>
+            <ShellLink
+              to={`/customers/${customerId}/orders/${orderId}/receipt`}
+              className="rounded-sm border border-rule px-3.5 py-2 text-sm text-graphite hover:bg-paper hover:no-underline"
+            >
+              {en.print.receipt.linkLabel}
+            </ShellLink>
+            <ShellLink
+              to={`/customers/${customerId}/orders/${orderId}/work-order`}
+              className="rounded-sm border border-rule px-3.5 py-2 text-sm text-graphite hover:bg-paper hover:no-underline"
+            >
+              {en.print.workOrder.linkLabel}
+            </ShellLink>
+            {/* WhatsApp genuinely needs a connection — a real link, not a ShellLink (see file header). */}
+            <a
+              href={`/customers/${customerId}/orders/${orderId}/whatsapp`}
+              className="rounded-sm border border-rule px-3.5 py-2 text-sm text-graphite hover:bg-paper"
+            >
+              {en.whatsapp.linkLabel}
+            </a>
           </div>
           <p className="mt-3 border-t border-rule pt-3 text-xs text-graphite/50">
-            Printing and WhatsApp need a connection — available once you&apos;re back online.
+            WhatsApp needs a connection — available once you&apos;re back online.
           </p>
         </div>
 

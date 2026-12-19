@@ -22,6 +22,9 @@ export type ShellRoute =
   | { kind: "order-new"; customerId: string }
   | { kind: "order-detail"; customerId: string; orderId: string }
   | { kind: "order-edit"; customerId: string; orderId: string }
+  | { kind: "print-preview"; customerId: string; orderId: string }
+  | { kind: "work-order"; customerId: string; orderId: string }
+  | { kind: "receipt"; customerId: string; orderId: string }
   // No route matched this pathname (or the root fallback message is the
   // intended content, e.g. no hint cookie) — the shell's existing static
   // "You're offline" card.
@@ -64,6 +67,21 @@ export function matchShellRoute(pathname: string): ShellRoute {
   match = pathname.match(/^\/customers\/([^/]+)\/orders\/([^/]+)\/edit\/?$/);
   if (match) {
     return { kind: "order-edit", customerId: decodeURIComponent(match[1]), orderId: decodeURIComponent(match[2]) };
+  }
+
+  match = pathname.match(/^\/customers\/([^/]+)\/orders\/([^/]+)\/print-preview\/?$/);
+  if (match) {
+    return { kind: "print-preview", customerId: decodeURIComponent(match[1]), orderId: decodeURIComponent(match[2]) };
+  }
+
+  match = pathname.match(/^\/customers\/([^/]+)\/orders\/([^/]+)\/work-order\/?$/);
+  if (match) {
+    return { kind: "work-order", customerId: decodeURIComponent(match[1]), orderId: decodeURIComponent(match[2]) };
+  }
+
+  match = pathname.match(/^\/customers\/([^/]+)\/orders\/([^/]+)\/receipt\/?$/);
+  if (match) {
+    return { kind: "receipt", customerId: decodeURIComponent(match[1]), orderId: decodeURIComponent(match[2]) };
   }
 
   match = pathname.match(/^\/customers\/([^/]+)\/orders\/([^/]+)\/?$/);
