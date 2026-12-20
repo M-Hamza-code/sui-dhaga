@@ -56,10 +56,67 @@ function fields(overrides) {
   };
 }
 
+/**
+ * Normalizes a ShopSettings row for comparison/logging:
+ * `defaultAdvancePercent` is a Prisma Decimal (never comparable with
+ * ===), and `defaultPrices` comes back from Postgres jsonb with its keys
+ * canonicalized by length-then-alphabetically rather than in the order
+ * they were written — so sorting the keys is the only comparison that
+ * means "the same content".
+ */
+function serializeSettings(row) {
+  if (!row) return null;
+  const prices = row.defaultPrices && typeof row.defaultPrices === "object" ? row.defaultPrices : {};
+  return {
+    name: row.name,
+    phone: row.phone,
+    address: row.address,
+    tagline: row.tagline,
+    defaultAdvancePercent: row.defaultAdvancePercent === null ? null : String(row.defaultAdvancePercent),
+    defaultPrices: Object.fromEntries(Object.keys(prices).sort().map((key) => [key, String(prices[key])])),
+  };
+}
+
+/**
+ * Writes the captured original values back, then READS THE ROW BACK and
+ * compares every field, throwing if anything differs. Verifying matters
+ * as much as writing: a restore can fail without throwing (a partial
+ * write, a silently coerced Decimal, a dropped jsonb key), and a
+ * cleanup that "succeeded" while leaving the shared singleton wrong is
+ * exactly the failure mode this test is being hardened against.
+ */
+async function restoreAndVerifyOriginalSettings() {
+  await prisma.shopSettings.update({
+    where: { singleton: true },
+    data: {
+      name: originalSettings.name,
+      phone: originalSettings.phone,
+      address: originalSettings.address,
+      tagline: originalSettings.tagline,
+      defaultAdvancePercent: originalSettings.defaultAdvancePercent,
+      defaultPrices: originalSettings.defaultPrices,
+    },
+  });
+
+  const readBack = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const expected = JSON.stringify(serializeSettings(originalSettings));
+  const actual = JSON.stringify(serializeSettings(readBack));
+  if (actual !== expected) {
+    throw new Error(`the row read back after restoring does not match the captured original.\n        Read back: ${actual}\n        Captured:  ${expected}`);
+  }
+}
+
 let originalSettings = null;
+// Distinguishes "the capture read completed and found no row" from "the
+// capture read never completed at all". Without this the `finally`
+// block cannot tell those apart, and a transient error on the capture
+// read alone would send cleanup down the deleteMany() path and DESTROY
+// the shared singleton row this test was only supposed to borrow.
+let settingsCaptured = false;
 
 try {
   originalSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  settingsCaptured = true;
 
   // Start from a known baseline row so every assertion below is against
   // a value this test itself just wrote, not whatever was there before.
@@ -138,25 +195,47 @@ try {
   console.error("Unexpected error during test:", err);
   failures++;
 } finally {
-  // Restore the singleton row to whatever it was before this test ran
-  // (or delete it if there was none), since other tests/this database's
-  // normal state may depend on it.
-  if (originalSettings) {
-    await prisma.shopSettings
-      .update({
-        where: { singleton: true },
-        data: {
-          name: originalSettings.name,
-          phone: originalSettings.phone,
-          address: originalSettings.address,
-          tagline: originalSettings.tagline,
-          defaultAdvancePercent: originalSettings.defaultAdvancePercent,
-          defaultPrices: originalSettings.defaultPrices,
-        },
-      })
-      .catch(() => {});
-  } else {
-    await prisma.shopSettings.deleteMany({ where: { singleton: true } }).catch(() => {});
+  // Restore the singleton row to whatever it was before this test ran,
+  // since other tests — and the app reading this database — depend on
+  // its prior state.
+  //
+  // Cleanup here is NEVER allowed to fail silently. A swallowed
+  // `.catch(() => {})` would leave the shared sui_dhaga_test singleton
+  // holding this test's own "Concurrent Edit"/"Seed Shop" values while
+  // the test still printed "All checks passed", so every later test and
+  // the app itself would read polluted settings with nothing in any log
+  // saying why. `failures` is read after this block, so incrementing it
+  // here makes the process exit non-zero: a restoration failure fails
+  // the test as visibly as a failed assertion.
+  try {
+    if (!settingsCaptured) {
+      // The capture read never completed, so there is nothing
+      // trustworthy to restore. Deleting or writing a guessed value
+      // would be strictly worse than leaving the row alone and saying so.
+      throw new Error(
+        "the original settings were never captured (the capture read itself failed), so this test cannot restore them. " +
+          "The row has been left untouched rather than deleted or overwritten with a guess."
+      );
+    }
+    if (!originalSettings) {
+      // Genuinely no row existed beforehand — this test's own seed
+      // upsert created it, so removing it is the correct restore.
+      await prisma.shopSettings.deleteMany({ where: { singleton: true } });
+      const readBack = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+      if (readBack) {
+        throw new Error("the singleton row created by this test's seed still exists after attempting to delete it.");
+      }
+    } else {
+      await restoreAndVerifyOriginalSettings();
+    }
+  } catch (restoreError) {
+    failures++;
+    console.error("\n  FAIL: CLEANUP — the original ShopSettings singleton was not restored.");
+    console.error(`        Reason: ${restoreError?.message ?? restoreError}`);
+    console.error(`        Captured original: ${JSON.stringify(serializeSettings(originalSettings))}`);
+    if (restoreError?.stack) {
+      console.error(restoreError.stack);
+    }
   }
   await prisma.$disconnect();
 }
