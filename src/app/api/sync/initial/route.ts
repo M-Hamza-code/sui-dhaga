@@ -172,6 +172,7 @@ export async function GET() {
       cuffType: o.cuffType,
       gheraType: o.gheraType,
       pocketOptionId: o.pocketOptionId,
+      pocketOptionId2: o.pocketOptionId2,
       pattiOptionId: o.pattiOptionId,
       panchaOptionId: o.panchaOptionId,
       defaultMeasurementSnapshotId: o.defaultMeasurementSnapshotId,

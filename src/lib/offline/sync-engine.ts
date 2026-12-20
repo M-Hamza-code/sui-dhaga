@@ -690,6 +690,57 @@ export interface OrderEnqueueResult {
  * assigns one. Local write + queue insertion happen in ONE Dexie
  * transaction, same as every other enqueue function in this file.
  */
+/**
+ * Builds one position's local OrderItem row from the submitted raw
+ * fields — shared by enqueueCreateOrder (no existing item for any
+ * position) and enqueueUpdateOrder (an existing item for a
+ * previously-saved position, reused if present). Mirrors exactly what
+ * the form itself already submits per position (see order-form.tsx:
+ * `item.${position}.suitType`/collarType/bainType/cuffType/gheraType/
+ * pocketOptionId for a Kameez style override, and a plain hidden
+ * `item.${position}.measurementMode`/`coatGarmentSelection` pair for
+ * every Coat/Waistcoat position) — never re-derives the Kameez/Coat
+ * split itself (that's the form's job; see order-actions.ts's own
+ * validateOrderInput for the authoritative position-range rule this
+ * mirrors).
+ */
+function buildLocalOrderItemRow(
+  orderId: string,
+  position: number,
+  fields: Record<string, string>,
+  existingItem: LocalOrderItem | undefined,
+  now: string
+): LocalOrderItem {
+  const hasStyleOverride = position > 1 && fields[`item.${position}.suitType`] !== undefined;
+  const styleFields = hasStyleOverride
+    ? {
+        suitType: (fields[`item.${position}.suitType`] || null) as SuitType | null,
+        collarType: (fields[`item.${position}.collarType`] || null) as CollarType | null,
+        bainType: (fields[`item.${position}.bainType`] || null) as BainType | null,
+        cuffType: (fields[`item.${position}.cuffType`] || null) as CuffType | null,
+        gheraType: (fields[`item.${position}.gheraType`] || null) as GheraType | null,
+        pocketOptionId: fields[`item.${position}.pocketOptionId`] || null,
+        pocketOptionId2: fields[`item.${position}.pocketOptionId2`] || null,
+      }
+    : { suitType: null, collarType: null, bainType: null, cuffType: null, gheraType: null, pocketOptionId: null, pocketOptionId2: null };
+  const itemMeasurementMode = (fields[`item.${position}.measurementMode`] || null) as MeasurementMode | null;
+  const itemCoatGarmentSelection = (fields[`item.${position}.coatGarmentSelection`] || null) as CoatGarmentSelection | null;
+  return {
+    id: existingItem?.id ?? crypto.randomUUID(),
+    orderId,
+    position,
+    // Never guessed locally — only a real sync ever assigns/changes
+    // this, same convention as orderNumber/customerCode.
+    measurementSnapshotId: existingItem?.measurementSnapshotId ?? null,
+    ...styleFields,
+    measurementMode: itemMeasurementMode,
+    coatGarmentSelection: itemCoatGarmentSelection,
+    createdAt: existingItem?.createdAt ?? now,
+    updatedAt: now,
+    syncStatus: "pending",
+  };
+}
+
 export async function enqueueCreateOrder(customerId: string, formData: FormData): Promise<OrderEnqueueResult> {
   if (!isOfflineDbAvailable()) {
     return { queued: false, reason: "no-indexeddb" };
@@ -723,6 +774,20 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
   if (kameezQuantity > 0 && (fields.collarType ? 1 : 0) + (fields.bainType ? 1 : 0) !== 1) {
     return { queued: false, reason: "invalid-input", message: "Select either a Collar or a Bain (not both, and not neither)" };
   }
+  // Bug fix — this local preview of validateOrderInput's quantity rule
+  // was previously missing entirely: princeCoatQuantity/waistcoatQuantity
+  // were never even read here, so an offline order's selected order
+  // type/garment quantities were silently dropped from the LOCAL mirror
+  // (though still correctly delivered to the server once synced, since
+  // `fields` below always carries every raw field regardless) — see
+  // this function's own payload comment. `quantity` here is also what
+  // decides how many local OrderItem rows get created just below, so
+  // Work Order/Receipt/Print Preview reading this order from Dexie
+  // before it has ever synced now see the right suit count/order type
+  // immediately, not zero.
+  const princeCoatQuantity = Math.max(0, Math.min(20, parseInt(fields.princeCoatQuantity, 10) || 0));
+  const waistcoatQuantity = Math.max(0, Math.min(20, parseInt(fields.waistcoatQuantity, 10) || 0));
+  const quantity = kameezQuantity + princeCoatQuantity + waistcoatQuantity;
   if (!MONEY_REGEX.test(fields.totalAmount) || !MONEY_REGEX.test(fields.advanceAmount)) {
     return { queued: false, reason: "invalid-input", message: "Total and Advance Amount must be valid non-negative numbers" };
   }
@@ -737,7 +802,7 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
   const balanceAmount = calculateBalance(fields.totalAmount, fields.advanceAmount);
 
   try {
-    await db.transaction("rw", [db.orders, db.syncQueue], async () => {
+    await db.transaction("rw", [db.orders, db.orderItems, db.syncQueue], async () => {
       const row: LocalOrder = {
         id,
         orderNumber: null, // never guessed locally — server-assigned only (Phase 6 §B)
@@ -751,6 +816,7 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
         cuffType: (fields.cuffType || null) as CuffType | null,
         gheraType: (fields.gheraType || null) as GheraType | null,
         pocketOptionId: fields.pocketOptionId || null,
+        pocketOptionId2: fields.pocketOptionId2 || null,
         pattiOptionId: fields.pattiOptionId || null,
         panchaOptionId: fields.panchaOptionId || null,
         defaultMeasurementSnapshotId: null,
@@ -768,6 +834,16 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
         syncStatus: "pending",
       };
       await db.orders.add(row);
+
+      // Bug fix (see `quantity`'s own comment above) — every suit this
+      // order was actually submitted with now gets a local OrderItem
+      // row immediately, same shape buildLocalOrderItemRow already
+      // produces for enqueueUpdateOrder. None of these have an existing
+      // item to reuse (this order id is brand new), so `existingItem` is
+      // always undefined here.
+      for (let position = 1; position <= quantity; position++) {
+        await db.orderItems.put(buildLocalOrderItemRow(id, position, fields, undefined, now));
+      }
 
       const payload: CreateOrderPayload = { id, customerId, fields };
       const item: SyncQueueItem = {
@@ -883,6 +959,7 @@ export async function enqueueUpdateOrder(customerId: string, orderId: string, fo
         cuffType: (fields.cuffType || null) as CuffType | null,
         gheraType: (fields.gheraType || null) as GheraType | null,
         pocketOptionId: fields.pocketOptionId || null,
+        pocketOptionId2: fields.pocketOptionId2 || null,
         pattiOptionId: fields.pattiOptionId || null,
         panchaOptionId: fields.panchaOptionId || null,
         totalAmount: fields.totalAmount,
@@ -906,42 +983,7 @@ export async function enqueueUpdateOrder(customerId: string, orderId: string, fo
       }
       for (let position = 1; position <= quantity; position++) {
         const existingItem = existingItems.find((item) => item.position === position);
-        const hasStyleOverride = position > 1 && fields[`item.${position}.suitType`] !== undefined;
-        const styleFields = hasStyleOverride
-          ? {
-              suitType: (fields[`item.${position}.suitType`] || null) as SuitType | null,
-              collarType: (fields[`item.${position}.collarType`] || null) as CollarType | null,
-              bainType: (fields[`item.${position}.bainType`] || null) as BainType | null,
-              cuffType: (fields[`item.${position}.cuffType`] || null) as CuffType | null,
-              gheraType: (fields[`item.${position}.gheraType`] || null) as GheraType | null,
-              pocketOptionId: fields[`item.${position}.pocketOptionId`] || null,
-            }
-          : { suitType: null, collarType: null, bainType: null, cuffType: null, gheraType: null, pocketOptionId: null };
-        // Independent sections upgrade — "COAT" for every position beyond
-        // kameezQuantity (the form submits this as a plain hidden field per
-        // Coat position, never an admin-facing choice), null otherwise
-        // (inherits the order's own measurementMode, which is always
-        // KAMEEZ_SHALWAR for every order going forward).
-        const itemMeasurementMode = (fields[`item.${position}.measurementMode`] || null) as MeasurementMode | null;
-        // Explicit garment selection upgrade — submitted as a plain field
-        // per Coat position, same "null for every Kameez/Shalwar position"
-        // shape as itemMeasurementMode above.
-        const itemCoatGarmentSelection = (fields[`item.${position}.coatGarmentSelection`] || null) as CoatGarmentSelection | null;
-        const row: LocalOrderItem = {
-          id: existingItem?.id ?? crypto.randomUUID(),
-          orderId,
-          position,
-          // Never guessed locally — only a real sync ever assigns/changes
-          // this, same convention as orderNumber/customerCode.
-          measurementSnapshotId: existingItem?.measurementSnapshotId ?? null,
-          ...styleFields,
-          measurementMode: itemMeasurementMode,
-          coatGarmentSelection: itemCoatGarmentSelection,
-          createdAt: existingItem?.createdAt ?? now,
-          updatedAt: now,
-          syncStatus: "pending",
-        };
-        await db.orderItems.put(row);
+        await db.orderItems.put(buildLocalOrderItemRow(orderId, position, fields, existingItem, now));
       }
 
       const payload: UpdateOrderPayload = { orderId, customerId, fields, baseUpdatedAt };
@@ -1347,6 +1389,18 @@ export async function processSyncQueue(): Promise<ProcessResult> {
               ...(data?.orderNumber ? { orderNumber: data.orderNumber } : {}),
               ...(data?.updatedAt ? { updatedAt: data.updatedAt, baseUpdatedAt: data.updatedAt } : {}),
             })
+            .catch(() => {});
+          // Bug fix — enqueueCreateOrder now writes this order's local
+          // OrderItem rows up front (see its own comment); without this,
+          // those rows stayed "pending" forever even after a successful
+          // sync, since nothing else here ever revisits them. Best-effort,
+          // same "local items already match what the server now agrees
+          // with, just flip the status" reasoning as UPDATE_ORDER's own
+          // handler below.
+          await db.orderItems
+            .where("orderId")
+            .equals(payload.id)
+            .modify({ syncStatus: "synced" })
             .catch(() => {});
         } else if (item.op === "UPDATE_ORDER") {
           const payload = item.payload as UpdateOrderPayload;

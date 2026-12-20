@@ -83,3 +83,17 @@ export const WORK_ORDER_UR = {
 export function suitOfTotalUr(position: number, total: number): string {
   return `سوٹ ${position} از ${total}`;
 }
+
+// Upgrade — Pocket Type now supports up to 2 selections per suit
+// (pocketOption + pocketOption2). Combines both into the one existing
+// "Pocket" row/label wherever it's shown (Order Detail, Work Order),
+// rather than inventing a second row/field just for the rare case both
+// are set — "—" only when NEITHER is selected, matching every call
+// site's existing single-pocket fallback exactly.
+export function combinedPocketLabel(
+  pocketOption: { label: string } | null | undefined,
+  pocketOption2: { label: string } | null | undefined
+): string {
+  const labels = [pocketOption?.label, pocketOption2?.label].filter((label): label is string => !!label);
+  return labels.length > 0 ? labels.join(", ") : "—";
+}

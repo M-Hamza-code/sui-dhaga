@@ -25,6 +25,7 @@ import { toFractionDisplay } from "@/lib/fractions";
 import { KAMEEZ_FIELDS, SHALWAR_DECIMAL_FIELDS, SHALWAR_POCKET_FIELD } from "@/lib/measurement-fields";
 import { COAT_FIELDS, WAISTCOAT_FIELDS } from "@/lib/coat-measurement-fields";
 import { SUIT_TYPE_LABELS, COLLAR_TYPE_LABELS, BAIN_TYPE_LABELS, CUFF_TYPE_LABELS, GHERA_TYPE_LABELS } from "@/lib/order-options";
+import { combinedPocketLabel } from "@/lib/work-order-style-labels";
 import { readOrderDetailLocally, type LocalOrderDetail } from "@/lib/offline/read-adapters";
 import { resolveOrderEditSuitsLocally, type LocalOrderSuit } from "@/lib/offline/order-edit-resolution";
 import type { LocalMeasurementSnapshot } from "@/lib/offline/types";
@@ -174,7 +175,7 @@ function SuitCard({ suit }: { suit: LocalOrderSuit }) {
           {suit.style.collarType && <Row label={en.orderDetail.collar} value={COLLAR_TYPE_LABELS[suit.style.collarType]} />}
           {suit.style.bainType && <Row label={en.orderDetail.bain} value={BAIN_TYPE_LABELS[suit.style.bainType]} />}
           {suit.style.cuffType && <Row label={en.orderDetail.cuff} value={CUFF_TYPE_LABELS[suit.style.cuffType]} />}
-          <Row label={en.orderDetail.pocket} value={suit.style.pocketOption?.label ?? "—"} />
+          <Row label={en.orderDetail.pocket} value={combinedPocketLabel(suit.style.pocketOption, suit.style.pocketOption2)} />
           {suit.style.gheraType && <Row label={en.orderDetail.ghera} value={GHERA_TYPE_LABELS[suit.style.gheraType]} />}
         </dl>
       )}

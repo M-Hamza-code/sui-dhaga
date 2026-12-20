@@ -380,10 +380,15 @@ export interface LocalOrderDetail {
   order: LocalOrder;
   customer: LocalCustomer | null;
   pocketOption: LocalDesignOption | null;
+  pocketOption2: LocalDesignOption | null;
   pattiOption: LocalDesignOption | null;
   panchaOption: LocalDesignOption | null;
   defaultMeasurementSnapshot: LocalMeasurementSnapshot | null;
-  items: (LocalOrderItem & { measurementSnapshot: LocalMeasurementSnapshot | null; pocketOption: LocalDesignOption | null })[];
+  items: (LocalOrderItem & {
+    measurementSnapshot: LocalMeasurementSnapshot | null;
+    pocketOption: LocalDesignOption | null;
+    pocketOption2: LocalDesignOption | null;
+  })[];
 }
 
 /**
@@ -409,9 +414,14 @@ export async function readOrderDetailLocally(orderId: string): Promise<LocalOrde
 
   const designOptionIds = Array.from(
     new Set(
-      [order.pocketOptionId, order.pattiOptionId, order.panchaOptionId, ...items.map((i) => i.pocketOptionId)].filter(
-        (id): id is string => id !== null
-      )
+      [
+        order.pocketOptionId,
+        order.pocketOptionId2,
+        order.pattiOptionId,
+        order.panchaOptionId,
+        ...items.map((i) => i.pocketOptionId),
+        ...items.map((i) => i.pocketOptionId2),
+      ].filter((id): id is string => id !== null)
     )
   );
   const snapshotIds = Array.from(
@@ -435,6 +445,7 @@ export async function readOrderDetailLocally(orderId: string): Promise<LocalOrde
     order,
     customer: customer ?? null,
     pocketOption: order.pocketOptionId ? designOptionById.get(order.pocketOptionId) ?? null : null,
+    pocketOption2: order.pocketOptionId2 ? designOptionById.get(order.pocketOptionId2) ?? null : null,
     pattiOption: order.pattiOptionId ? designOptionById.get(order.pattiOptionId) ?? null : null,
     panchaOption: order.panchaOptionId ? designOptionById.get(order.panchaOptionId) ?? null : null,
     defaultMeasurementSnapshot: order.defaultMeasurementSnapshotId
@@ -444,6 +455,7 @@ export async function readOrderDetailLocally(orderId: string): Promise<LocalOrde
       ...item,
       measurementSnapshot: item.measurementSnapshotId ? snapshotById.get(item.measurementSnapshotId) ?? null : null,
       pocketOption: item.pocketOptionId ? designOptionById.get(item.pocketOptionId) ?? null : null,
+      pocketOption2: item.pocketOptionId2 ? designOptionById.get(item.pocketOptionId2) ?? null : null,
     })),
   };
 }

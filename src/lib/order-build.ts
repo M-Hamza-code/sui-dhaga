@@ -37,6 +37,8 @@ export interface ItemStyleOverride {
   cuffType: CuffType | null;
   gheraType: GheraType | null;
   pocketOptionId?: string;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections per suit). Optional, same shape as pocketOptionId above. */
+  pocketOptionId2?: string;
 }
 
 export interface ValidatedOrderInput {
@@ -53,6 +55,8 @@ export interface ValidatedOrderInput {
   cuffType: CuffType | null;
   gheraType: GheraType | null;
   pocketOptionId?: string;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections), order-level = suit 1's own style. Same shape as pocketOptionId above. */
+  pocketOptionId2?: string;
   /** Step 57 — order-level only, no per-suit override (OrderItem has no pattiOptionId column — see ItemStyleOverride's own comment). */
   pattiOptionId?: string;
   /** Pancha Style — same order-level-only shape as pattiOptionId above. */
@@ -107,6 +111,7 @@ export function buildOrderCreateData(
     cuffType: validated.cuffType,
     gheraType: validated.gheraType,
     pocketOption: validated.pocketOptionId ? { connect: { id: validated.pocketOptionId } } : undefined,
+    pocketOption2: validated.pocketOptionId2 ? { connect: { id: validated.pocketOptionId2 } } : undefined,
     pattiOption: validated.pattiOptionId ? { connect: { id: validated.pattiOptionId } } : undefined,
     panchaOption: validated.panchaOptionId ? { connect: { id: validated.panchaOptionId } } : undefined,
     totalAmount: validated.totalAmount,
@@ -136,6 +141,7 @@ export function buildOrderCreateData(
                 cuffType: styleOverride.cuffType,
                 gheraType: styleOverride.gheraType,
                 pocketOption: styleOverride.pocketOptionId ? { connect: { id: styleOverride.pocketOptionId } } : undefined,
+                pocketOption2: styleOverride.pocketOptionId2 ? { connect: { id: styleOverride.pocketOptionId2 } } : undefined,
               }
             : {}),
         };
@@ -173,6 +179,7 @@ export function buildOrderUpdateData(validated: ValidatedOrderInput): Prisma.Ord
     cuffType: validated.cuffType,
     gheraType: validated.gheraType,
     pocketOption: validated.pocketOptionId ? { connect: { id: validated.pocketOptionId } } : { disconnect: true },
+    pocketOption2: validated.pocketOptionId2 ? { connect: { id: validated.pocketOptionId2 } } : { disconnect: true },
     pattiOption: validated.pattiOptionId ? { connect: { id: validated.pattiOptionId } } : { disconnect: true },
     panchaOption: validated.panchaOptionId ? { connect: { id: validated.panchaOptionId } } : { disconnect: true },
     totalAmount: validated.totalAmount,
@@ -211,6 +218,7 @@ export function newOrderItemFields(
           cuffType: styleOverride.cuffType,
           gheraType: styleOverride.gheraType,
           pocketOption: styleOverride.pocketOptionId ? { connect: { id: styleOverride.pocketOptionId } } : undefined,
+          pocketOption2: styleOverride.pocketOptionId2 ? { connect: { id: styleOverride.pocketOptionId2 } } : undefined,
         }
       : {}),
   };
@@ -244,7 +252,16 @@ export function updatedOrderItemFields(
           cuffType: styleOverride.cuffType,
           gheraType: styleOverride.gheraType,
           pocketOption: styleOverride.pocketOptionId ? { connect: { id: styleOverride.pocketOptionId } } : { disconnect: true },
+          pocketOption2: styleOverride.pocketOptionId2 ? { connect: { id: styleOverride.pocketOptionId2 } } : { disconnect: true },
         }
-      : { suitType: null, collarType: null, bainType: null, cuffType: null, gheraType: null, pocketOption: { disconnect: true } }),
+      : {
+          suitType: null,
+          collarType: null,
+          bainType: null,
+          cuffType: null,
+          gheraType: null,
+          pocketOption: { disconnect: true },
+          pocketOption2: { disconnect: true },
+        }),
   };
 }

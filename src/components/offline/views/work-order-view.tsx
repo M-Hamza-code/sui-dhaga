@@ -108,6 +108,9 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
     if (suit.style.pocketOption) {
       boxes.push({ label: suit.style.pocketOption.label, imageSrc: DESIGN_OPTION_IMAGES[suit.style.pocketOption.code] });
     }
+    if (suit.style.pocketOption2) {
+      boxes.push({ label: suit.style.pocketOption2.label, imageSrc: DESIGN_OPTION_IMAGES[suit.style.pocketOption2.code] });
+    }
     // Patti/Pancha are order-level only (no per-suit override) — read
     // from LocalOrderDetail's own top-level fields, not `order`:
     // Prisma's include-shaped OrderPrintData nests them under `order`,

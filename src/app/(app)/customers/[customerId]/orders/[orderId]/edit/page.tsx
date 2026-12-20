@@ -104,6 +104,7 @@ export default async function EditOrderPage({
     cuffType: order.cuffType ?? "",
     gheraType: order.gheraType ?? "",
     pocketOptionId: order.pocketOptionId ?? "",
+    pocketOptionId2: order.pocketOptionId2 ?? "",
     pattiOptionId: order.pattiOptionId ?? "",
     panchaOptionId: order.panchaOptionId ?? "",
     // .toFixed(2), not .toString() — Decimal.js's own toString() drops
@@ -140,6 +141,7 @@ export default async function EditOrderPage({
             cuffType: suit.style.cuffType ?? "",
             gheraType: suit.style.gheraType ?? "",
             pocketOptionId: suit.style.pocketOption?.id ?? "",
+            pocketOptionId2: suit.style.pocketOption2?.id ?? "",
           }
         : null,
     })),

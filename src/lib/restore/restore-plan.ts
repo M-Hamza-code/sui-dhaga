@@ -43,7 +43,7 @@ import type {
 // scattered as silent gaps):
 //   - Order/OrderItem conflict detection compares scalar business fields
 //     only (dates, amounts, status, styles) — NOT pocketOptionId/
-//     pattiOptionId/panchaOptionId/defaultMeasurementSnapshotId/
+//     pocketOptionId2/pattiOptionId/panchaOptionId/defaultMeasurementSnapshotId/
 //     measurementSnapshotId. Those are resolved (possibly remapped) and
 //     always applied on import, but are not part of the conflict
 //     surface for an already-existing row — comparing them by resolved
@@ -637,6 +637,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
         cuffType: raw.cuffType ?? null,
         gheraType: raw.gheraType ?? null,
         pocketOptionId: resolveDesignOptionRef(raw.pocketOptionId),
+        pocketOptionId2: resolveDesignOptionRef(raw.pocketOptionId2),
         pattiOptionId: resolveDesignOptionRef(raw.pattiOptionId),
         panchaOptionId: resolveDesignOptionRef(raw.panchaOptionId),
         defaultMeasurementSnapshotId: snapshotWillExist(raw.defaultMeasurementSnapshotId),
@@ -713,6 +714,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
           measurementMode: raw.measurementMode ?? null,
           coatGarmentSelection: raw.coatGarmentSelection ?? null,
           pocketOptionId: resolveDesignOptionRef(raw.pocketOptionId),
+          pocketOptionId2: resolveDesignOptionRef(raw.pocketOptionId2),
           createdAt: raw.createdAt,
           updatedAt: raw.updatedAt,
         },

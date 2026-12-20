@@ -311,6 +311,17 @@ model Order {
   pocketOptionId String?
   pocketOption   DesignOption? @relation("OrderPocketOption", fields: [pocketOptionId], references: [id])
 
+  // Upgrade — a second, independent Pocket Type slot: up to 2 Pocket
+  // selections per suit (order-level = suit 1's own style, same as
+  // pocketOptionId above). Purely additive — nullable, no change to
+  // pocketOptionId's own meaning/behavior when this is unset, which is
+  // every order saved before this field existed. Deliberately a second
+  // plain scalar FK, not an array/join table, to match the exact
+  // single-FK convention pocketOptionId/pattiOptionId/panchaOptionId
+  // already use throughout this schema.
+  pocketOptionId2 String?
+  pocketOption2   DesignOption? @relation("OrderPocketOption2", fields: [pocketOptionId2], references: [id])
+
   pattiOptionId String?
   pattiOption   DesignOption? @relation("OrderPattiOption", fields: [pattiOptionId], references: [id])
 
@@ -382,10 +393,14 @@ model DesignOption {
   isActive  Boolean              @default(true)
 
   pocketOrders     Order[]     @relation("OrderPocketOption")
+  // Upgrade — second Pocket Type slot (see Order.pocketOptionId2's own comment).
+  pocketOrders2    Order[]     @relation("OrderPocketOption2")
   pattiOrders      Order[]     @relation("OrderPattiOption")
   panchaOrders     Order[]     @relation("OrderPanchaOption")
   // Step 50 — per-suit pocket override (see OrderItem's own comment).
   itemPocketOrders OrderItem[] @relation("OrderItemPocketOption")
+  // Upgrade — second per-suit Pocket Type slot.
+  itemPocketOrders2 OrderItem[] @relation("OrderItemPocketOption2")
 
   @@unique([category, code])
   @@index([category, isActive])
@@ -535,6 +550,14 @@ model OrderItem {
 
   pocketOptionId String?
   pocketOption   DesignOption? @relation("OrderItemPocketOption", fields: [pocketOptionId], references: [id])
+
+  // Upgrade — same second-Pocket-slot addition as Order.pocketOptionId2
+  // above, for a per-suit style override (position 2+). Null for every
+  // item saved before this existed, same "all null together = no
+  // override" convention the other five style-override columns on this
+  // model already use.
+  pocketOptionId2 String?
+  pocketOption2   DesignOption? @relation("OrderItemPocketOption2", fields: [pocketOptionId2], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

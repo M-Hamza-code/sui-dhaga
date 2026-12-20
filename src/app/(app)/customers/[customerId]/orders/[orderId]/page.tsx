@@ -17,6 +17,7 @@ import { includesPrinceCoat, includesWaistcoat, unionCoatGarmentSelection, type 
 import { hasPrinceCoatMeasurementData, hasWaistcoatMeasurementData } from "@/lib/garment-ordered";
 import type { MeasurementMode } from "@prisma/client";
 import { toFractionDisplay } from "@/lib/fractions";
+import { combinedPocketLabel } from "@/lib/work-order-style-labels";
 import { en } from "@/lib/locale";
 import {
   SUIT_TYPE_LABELS,
@@ -60,12 +61,14 @@ export default async function OrderDetailPage({
     include: {
       customer: true,
       pocketOption: true,
+      // Upgrade — second Pocket Type slot (max 2 selections per suit).
+      pocketOption2: true,
       pattiOption: true,
       panchaOption: true,
       defaultMeasurementSnapshot: true,
       // Step 50 — pocketOption added so a per-suit pocket style override
       // can be shown below alongside the measurement override.
-      items: { orderBy: { position: "asc" }, include: { measurementSnapshot: true, pocketOption: true } },
+      items: { orderBy: { position: "asc" }, include: { measurementSnapshot: true, pocketOption: true, pocketOption2: true } },
     },
   });
 
@@ -217,7 +220,7 @@ export default async function OrderDetailPage({
               {order.collarType && <Row label={en.orderDetail.collar} value={COLLAR_TYPE_LABELS[order.collarType]} />}
               {order.bainType && <Row label={en.orderDetail.bain} value={BAIN_TYPE_LABELS[order.bainType]} />}
               {order.cuffType && <Row label={en.orderDetail.cuff} value={CUFF_TYPE_LABELS[order.cuffType]} />}
-              <Row label={en.orderDetail.pocket} value={order.pocketOption?.label ?? "—"} />
+              <Row label={en.orderDetail.pocket} value={combinedPocketLabel(order.pocketOption, order.pocketOption2)} />
               {order.pattiOption && <Row label={en.orderDetail.patti} value={order.pattiOption.label} />}
               {order.panchaOption && <Row label={en.orderDetail.pancha} value={order.panchaOption.label} />}
               {order.gheraType && <Row label={en.orderDetail.ghera} value={GHERA_TYPE_LABELS[order.gheraType]} />}
@@ -261,7 +264,7 @@ export default async function OrderDetailPage({
                         {item.bainType && <Row label={en.orderDetail.bain} value={BAIN_TYPE_LABELS[item.bainType]} />}
                         {/* Upgrade — Cuff/Ghera can now independently be "Not Specified" even when Suit Type itself was set. */}
                         {item.cuffType && <Row label={en.orderDetail.cuff} value={CUFF_TYPE_LABELS[item.cuffType]} />}
-                        <Row label={en.orderDetail.pocket} value={item.pocketOption?.label ?? "—"} />
+                        <Row label={en.orderDetail.pocket} value={combinedPocketLabel(item.pocketOption, item.pocketOption2)} />
                         {item.gheraType && <Row label={en.orderDetail.ghera} value={GHERA_TYPE_LABELS[item.gheraType]} />}
                       </dl>
                     )}

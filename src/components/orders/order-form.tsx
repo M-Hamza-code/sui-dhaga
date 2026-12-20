@@ -116,6 +116,8 @@ interface SuitStyleState {
   cuffType: CuffType | "";
   gheraType: GheraType | "";
   pocketOptionId: string;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections per suit), same "" sentinel shape as pocketOptionId above. */
+  pocketOptionId2: string;
 }
 
 interface SuitState {
@@ -166,6 +168,8 @@ export interface OrderEditData {
   cuffType: CuffType | "";
   gheraType: GheraType | "";
   pocketOptionId: string;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections per suit). Same "" sentinel shape as pocketOptionId above. */
+  pocketOptionId2: string;
   pattiOptionId: string;
   panchaOptionId: string;
   totalAmount: string;
@@ -215,6 +219,7 @@ interface DraftShape {
   cuffType: CuffType | "";
   gheraType: GheraType | "";
   pocketOptionId: string;
+  pocketOptionId2: string;
   // Step 57 — order-level only, no per-suit entry (unlike the six fields
   // above, which each also live in SuitStyleState) — OrderItem has no
   // pattiOptionId column, matching the schema exactly, no migration.
@@ -411,6 +416,7 @@ function suitStyleFrom(values: {
   cuffType: CuffType | "";
   gheraType: GheraType | "";
   pocketOptionId: string;
+  pocketOptionId2: string;
 }): SuitStyleState {
   return { ...values };
 }
@@ -442,6 +448,7 @@ function makeInitialState(
     cuffType: "",
     gheraType: "",
     pocketOptionId: "",
+    pocketOptionId2: "",
   });
   const kameezItems: SuitState[] = [{ override: false, values: emptyMeasurementBlockValues(), style: initialStyle }];
   const defaultValues = measurementBlockValuesFrom(measurement);
@@ -459,6 +466,7 @@ function makeInitialState(
     cuffType: "",
     gheraType: "",
     pocketOptionId: "",
+    pocketOptionId2: "",
     pattiOptionId: "",
     panchaOptionId: "",
     // Three-tab Order Type redesign — Kameez/Shalwar is the active tab by
@@ -543,6 +551,7 @@ function makeInitialStateFromOrder(orderData: OrderEditData): DraftShape {
     cuffType: orderData.cuffType,
     gheraType: orderData.gheraType,
     pocketOptionId: orderData.pocketOptionId,
+    pocketOptionId2: orderData.pocketOptionId2,
   };
   const rawItems =
     orderData.items.length > 0
@@ -582,6 +591,7 @@ function makeInitialStateFromOrder(orderData: OrderEditData): DraftShape {
     cuffType: orderData.cuffType,
     gheraType: orderData.gheraType,
     pocketOptionId: orderData.pocketOptionId,
+    pocketOptionId2: orderData.pocketOptionId2,
     pattiOptionId: orderData.pattiOptionId,
     panchaOptionId: orderData.panchaOptionId,
     // Three-tab Order Type redesign — derived from each bucket's own
@@ -833,6 +843,7 @@ export function OrderForm({
               cuffType: draft.cuffType,
               gheraType: draft.gheraType,
               pocketOptionId: draft.pocketOptionId,
+              pocketOptionId2: draft.pocketOptionId2,
             }),
         })),
       };
@@ -896,6 +907,7 @@ export function OrderForm({
             cuffType: prev.cuffType,
             gheraType: prev.gheraType,
             pocketOptionId: prev.pocketOptionId,
+            pocketOptionId2: prev.pocketOptionId2,
           }),
         });
       }
@@ -1255,6 +1267,20 @@ export function OrderForm({
       return { ...prev, kameezItems };
     });
   }
+  // Upgrade — Pocket Type's own pair, same "both fields written together"
+  // reasoning as setItemCollarField/setItemBainField above (TileGroupMulti
+  // always reports its full [first, second] pair in one call, never one
+  // field at a time) — never affects price, so no totalAmount recompute.
+  function setItemPocketFields(position: number, [v1, v2]: [string, string]) {
+    setState((prev) => {
+      const kameezItems = [...prev.kameezItems];
+      kameezItems[position - 1] = {
+        ...kameezItems[position - 1],
+        style: { ...kameezItems[position - 1].style, pocketOptionId: v1, pocketOptionId2: v2 },
+      };
+      return { ...prev, kameezItems };
+    });
+  }
 
   function discardDraft() {
     clearOrderDraft(draftKey);
@@ -1446,6 +1472,7 @@ export function OrderForm({
               cuffType: null,
               gheraType: null,
               pocketOptionId: null,
+              pocketOptionId2: null,
               pattiOptionId: null,
               panchaOptionId: null,
               defaultMeasurementSnapshotId: null,
@@ -1884,13 +1911,14 @@ export function OrderForm({
                 onChange={(v) => update("cuffType", v as CuffType | "")}
                 allowEmpty
               />
-              <TileGroup
+              <TileGroupMulti
                 legend={en.orderForm.pocket}
                 name="pocketOptionId"
+                name2="pocketOptionId2"
                 options={pocketOptions.map((o) => ({ value: o.id, label: o.label, imageSrc: DESIGN_OPTION_IMAGES[o.code] }))}
-                value={state.pocketOptionId}
-                onChange={(v) => update("pocketOptionId", v)}
-                allowEmpty
+                firstValue={state.pocketOptionId}
+                secondValue={state.pocketOptionId2}
+                onChange={([v1, v2]) => setState((prev) => ({ ...prev, pocketOptionId: v1, pocketOptionId2: v2 }))}
               />
               <TileGroup
                 legend={en.orderForm.ghera}
@@ -1985,13 +2013,14 @@ export function OrderForm({
                           onChange={(v) => setItemStyleField(position, "cuffType", v as CuffType | "")}
                           allowEmpty
                         />
-                        <TileGroup
+                        <TileGroupMulti
                           legend={en.orderForm.pocket}
                           name={`item.${position}.pocketOptionId`}
+                          name2={`item.${position}.pocketOptionId2`}
                           options={pocketOptions.map((o) => ({ value: o.id, label: o.label, imageSrc: DESIGN_OPTION_IMAGES[o.code] }))}
-                          value={item.style.pocketOptionId}
-                          onChange={(v) => setItemStyleField(position, "pocketOptionId", v)}
-                          allowEmpty
+                          firstValue={item.style.pocketOptionId}
+                          secondValue={item.style.pocketOptionId2}
+                          onChange={(values) => setItemPocketFields(position, values)}
                         />
                         <TileGroup
                           legend={en.orderForm.ghera}
@@ -2611,6 +2640,75 @@ function TileGroup<T extends string>({
         ))}
       </div>
       <input type="hidden" name={name} value={value} />
+    </fieldset>
+  );
+}
+
+// Upgrade — Pocket Type's own multi-select variant (max 2 selections per
+// suit): everything else about this field — the fieldset/legend, the
+// StyleTile building block, the "Not Specified" tile, the hidden-input-
+// per-field submission convention TileGroup already established — is
+// unchanged; only the selection model differs (a small array instead of
+// one value). `firstValue`/`secondValue` are submitted as two separate
+// hidden inputs under `name`/`name2` — exactly the
+// pocketOptionId/pocketOptionId2 pair validateOrderInput already reads,
+// so no new field-name convention is introduced. Clicking an already-
+// selected tile deselects it; clicking a third tile while 2 are already
+// selected is a no-op (the admin must deselect one first) — predictable,
+// never silently replaces a choice the admin didn't touch.
+function TileGroupMulti({
+  legend,
+  name,
+  name2,
+  options,
+  firstValue,
+  secondValue,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  name2: string;
+  options: readonly { value: string; label: string; imageSrc?: string }[];
+  firstValue: string;
+  secondValue: string;
+  /** Receives the new [firstValue, secondValue] pair after any tile click. */
+  onChange: (values: [string, string]) => void;
+}) {
+  const selected = [firstValue, secondValue].filter((v) => v !== "");
+
+  function toggle(optionValue: string) {
+    if (selected.includes(optionValue)) {
+      const next = selected.filter((v) => v !== optionValue);
+      onChange([next[0] ?? "", next[1] ?? ""]);
+      return;
+    }
+    if (selected.length >= 2) return; // already at the max — ignore, never silently replace a choice
+    const next = [...selected, optionValue];
+    onChange([next[0] ?? "", next[1] ?? ""]);
+  }
+
+  return (
+    <fieldset>
+      <legend className="mb-2 w-full border-b border-rule pb-1.5 text-xs font-semibold uppercase tracking-widest text-ink">
+        {legend}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        <StyleTile label={en.orderForm.notSpecified} selected={selected.length === 0} onSelect={() => onChange(["", ""])} />
+        {options.map((option) => (
+          <StyleTile
+            key={option.value}
+            label={option.label}
+            selected={selected.includes(option.value)}
+            onSelect={() => toggle(option.value)}
+            imageSrc={option.imageSrc}
+          />
+        ))}
+      </div>
+      {/* Step 63-style hint — only shown once 2 are already picked, so a
+          tap on a third tile that visibly does nothing isn't a mystery. */}
+      {selected.length >= 2 && <p className="mt-1.5 text-xs text-graphite/50">{en.orderForm.pocketMaxTwoHint}</p>}
+      <input type="hidden" name={name} value={firstValue} />
+      <input type="hidden" name={name2} value={secondValue} />
     </fieldset>
   );
 }

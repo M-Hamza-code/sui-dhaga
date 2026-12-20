@@ -115,6 +115,11 @@ export default async function WorkOrderPage({
     if (suit.style.pocketOption) {
       boxes.push({ label: suit.style.pocketOption.label, imageSrc: DESIGN_OPTION_IMAGES[suit.style.pocketOption.code] });
     }
+    // Upgrade — second, independent Pocket Type slot (max 2 selections
+    // per suit). Prints as its own additional box, same as the first.
+    if (suit.style.pocketOption2) {
+      boxes.push({ label: suit.style.pocketOption2.label, imageSrc: DESIGN_OPTION_IMAGES[suit.style.pocketOption2.code] });
+    }
     if (order.pattiOption) {
       boxes.push({ label: order.pattiOption.label, imageSrc: DESIGN_OPTION_IMAGES[order.pattiOption.code] });
     }

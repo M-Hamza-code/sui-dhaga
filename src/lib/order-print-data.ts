@@ -13,13 +13,15 @@ export async function getOrderPrintData(customerId: string, orderId: string) {
     include: {
       customer: true,
       pocketOption: true,
+      // Upgrade — second Pocket Type slot (max 2 selections per suit).
+      pocketOption2: true,
       pattiOption: true,
       panchaOption: true,
       defaultMeasurementSnapshot: true,
       // Step 50 — pocketOption added so a per-suit pocket override (see
       // OrderItem's own schema comment) can be resolved below without a
       // second query.
-      items: { orderBy: { position: "asc" }, include: { measurementSnapshot: true, pocketOption: true } },
+      items: { orderBy: { position: "asc" }, include: { measurementSnapshot: true, pocketOption: true, pocketOption2: true } },
     },
   });
 
@@ -108,6 +110,8 @@ export async function getOrderPrintData(customerId: string, orderId: string) {
               cuffType: item.cuffType ?? order.cuffType,
               gheraType: item.gheraType ?? order.gheraType,
               pocketOption: item.suitType !== null ? item.pocketOption : order.pocketOption,
+              // Upgrade — same inherit-unless-overridden rule as pocketOption above.
+              pocketOption2: item.suitType !== null ? item.pocketOption2 : order.pocketOption2,
             },
           };
         })
@@ -129,6 +133,7 @@ export async function getOrderPrintData(customerId: string, orderId: string) {
               cuffType: order.cuffType,
               gheraType: order.gheraType,
               pocketOption: order.pocketOption,
+              pocketOption2: order.pocketOption2,
             },
           },
         ];

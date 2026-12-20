@@ -203,6 +203,7 @@ export interface LocalOrderSuitStyle {
   cuffType: CuffType | null;
   gheraType: GheraType | null;
   pocketOption: LocalDesignOption | null;
+  pocketOption2: LocalDesignOption | null;
 }
 
 // hasKameezMeasurementData/hasPrinceCoatMeasurementData/hasWaistcoatMeasurementData
@@ -262,6 +263,7 @@ export function resolveOrderEditSuitsLocally(detail: LocalOrderDetail): LocalOrd
           cuffType: order.cuffType,
           gheraType: order.gheraType,
           pocketOption: detail.pocketOption,
+          pocketOption2: detail.pocketOption2,
         },
       },
     ];
@@ -288,6 +290,7 @@ export function resolveOrderEditSuitsLocally(detail: LocalOrderDetail): LocalOrd
         cuffType: item.cuffType ?? order.cuffType,
         gheraType: item.gheraType ?? order.gheraType,
         pocketOption: item.suitType !== null ? item.pocketOption : detail.pocketOption,
+        pocketOption2: item.suitType !== null ? item.pocketOption2 : detail.pocketOption2,
       },
     };
   });

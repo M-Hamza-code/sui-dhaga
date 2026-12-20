@@ -71,6 +71,16 @@ function exactlyOneOfCollarBain(collarType: string | undefined, bainType: string
   return (collarType ? 1 : 0) + (bainType ? 1 : 0) === 1;
 }
 
+// Upgrade — Pocket Type now supports up to 2 selections per suit
+// (pocketOptionId + pocketOptionId2), but the second slot must be a
+// genuinely different option, never the same one picked twice — "2
+// selections" means 2 distinct choices, not one choice counted twice.
+const DUPLICATE_POCKET_ERROR = "The second Pocket Type selection must be different from the first.";
+function pocketSelectionIsValid(pocketOptionId: string | undefined, pocketOptionId2: string | undefined): boolean {
+  if (!pocketOptionId2) return true; // second slot never set — nothing to conflict with
+  return pocketOptionId !== pocketOptionId2;
+}
+
 // Upgrade — Suit Type/Cuff/Ghera Style can now each be left "Not
 // Specified" (same allowEmpty mechanism Collar already had), so all three
 // are `.optional()` now rather than required — matching
@@ -95,6 +105,12 @@ const orderInputSchema = z.object({
   gheraType: z.enum(["GOL", "SEEDHA"]).optional(),
   // Optional: the DesignOption FK is nullable in the schema.
   pocketOptionId: z.string().trim().optional(),
+  // Upgrade — second, independent Pocket Type slot (max 2 selections per
+  // suit). Same optional-DesignOption-FK shape as pocketOptionId above;
+  // the "must actually be 2 DIFFERENT options" rule is enforced below
+  // (exactlyUpToTwoDistinctPockets), not here — this schema only shapes
+  // the raw value.
+  pocketOptionId2: z.string().trim().optional(),
   // Step 57 — Patti Style is now collected on the form too, same
   // optional-DesignOption-FK shape as Pocket above.
   pattiOptionId: z.string().trim().optional(),
@@ -127,6 +143,8 @@ const itemStyleSchema = z.object({
   cuffType: z.enum(["NOK_DAR", "CUT", "GOL", "FOLD"]).optional(),
   gheraType: z.enum(["GOL", "SEEDHA"]).optional(),
   pocketOptionId: z.string().trim().optional(),
+  // Upgrade — same second-slot addition as orderInputSchema's own field.
+  pocketOptionId2: z.string().trim().optional(),
 });
 
 export async function generateOrderNumber(tx: Prisma.TransactionClient): Promise<string> {
@@ -253,6 +271,7 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
     cuffType: formData.get("cuffType") || undefined,
     gheraType: formData.get("gheraType") || undefined,
     pocketOptionId: formData.get("pocketOptionId") || undefined,
+    pocketOptionId2: formData.get("pocketOptionId2") || undefined,
     pattiOptionId: formData.get("pattiOptionId") || undefined,
     panchaOptionId: formData.get("panchaOptionId") || undefined,
     totalAmount: formData.get("totalAmount") || "",
@@ -337,6 +356,13 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
   const pocketError = await validateDesignOption(data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
   if (pocketError) {
     return { error: pocketError };
+  }
+  const pocket2Error = await validateDesignOption(data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
+  if (pocket2Error) {
+    return { error: pocket2Error };
+  }
+  if (!pocketSelectionIsValid(data.pocketOptionId, data.pocketOptionId2)) {
+    return { error: DUPLICATE_POCKET_ERROR };
   }
 
   const pattiError = await validateDesignOption(data.pattiOptionId, DesignOptionCategory.PATTI, "Patti Style");
@@ -429,6 +455,7 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
       cuffType: formData.get(`item.${position}.cuffType`),
       gheraType: formData.get(`item.${position}.gheraType`),
       pocketOptionId: formData.get(`item.${position}.pocketOptionId`) || undefined,
+      pocketOptionId2: formData.get(`item.${position}.pocketOptionId2`) || undefined,
     });
     if (!parsedStyle.success) {
       return { error: `Suit ${position}: ${parsedStyle.error.issues.map((issue) => issue.message).join(" ")}` };
@@ -442,6 +469,13 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
     const itemPocketError = await validateDesignOption(parsedStyle.data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
     if (itemPocketError) {
       return { error: `Suit ${position}: ${itemPocketError}` };
+    }
+    const itemPocket2Error = await validateDesignOption(parsedStyle.data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
+    if (itemPocket2Error) {
+      return { error: `Suit ${position}: ${itemPocket2Error}` };
+    }
+    if (!pocketSelectionIsValid(parsedStyle.data.pocketOptionId, parsedStyle.data.pocketOptionId2)) {
+      return { error: `Suit ${position}: ${DUPLICATE_POCKET_ERROR}` };
     }
     itemStyles.push({
       ...parsedStyle.data,
@@ -501,6 +535,7 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
       cuffType: data.cuffType ?? null,
       gheraType: data.gheraType ?? null,
       pocketOptionId: data.pocketOptionId,
+      pocketOptionId2: data.pocketOptionId2,
       pattiOptionId: data.pattiOptionId,
       panchaOptionId: data.panchaOptionId,
       totalAmount: data.totalAmount,

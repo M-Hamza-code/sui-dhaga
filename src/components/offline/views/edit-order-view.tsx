@@ -55,6 +55,7 @@ function buildOrderEditData(detail: LocalOrderDetail): OrderEditData {
     cuffType: order.cuffType ?? "",
     gheraType: order.gheraType ?? "",
     pocketOptionId: order.pocketOptionId ?? "",
+    pocketOptionId2: order.pocketOptionId2 ?? "",
     pattiOptionId: order.pattiOptionId ?? "",
     panchaOptionId: order.panchaOptionId ?? "",
     totalAmount: money(order.totalAmount),
@@ -84,6 +85,7 @@ function buildOrderEditData(detail: LocalOrderDetail): OrderEditData {
               cuffType: suit.style.cuffType ?? "",
               gheraType: suit.style.gheraType ?? "",
               pocketOptionId: suit.style.pocketOption?.id ?? "",
+              pocketOptionId2: suit.style.pocketOption2?.id ?? "",
             }
           : null,
       };

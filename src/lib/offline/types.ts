@@ -189,6 +189,8 @@ export interface LocalOrder {
   cuffType: CuffType | null;
   gheraType: GheraType | null;
   pocketOptionId: string | null;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections), mirrors Order.pocketOptionId2. */
+  pocketOptionId2: string | null;
   pattiOptionId: string | null;
   panchaOptionId: string | null;
   defaultMeasurementSnapshotId: string | null;
@@ -228,6 +230,8 @@ export interface LocalOrderItem {
   cuffType: CuffType | null;
   gheraType: GheraType | null;
   pocketOptionId: string | null;
+  /** Upgrade — second, independent Pocket Type slot (max 2 selections), mirrors OrderItem.pocketOptionId2. */
+  pocketOptionId2: string | null;
   /** "Ideally, an order should also support both garment types" — null = inherits Order.measurementMode (always true for position 1). */
   measurementMode: MeasurementMode | null;
   /** Explicit garment selection upgrade — see OrderItem.coatGarmentSelection's own schema.prisma comment. Only meaningful when this item's effective measurementMode is COAT; null for every Kameez/Shalwar item, and for any Coat item saved before this field existed (interpreted as BOTH, never re-derived from content). */
