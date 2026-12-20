@@ -13,6 +13,8 @@ import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ShellLink } from "@/components/offline/shell-link";
+import { OrderStatusForm } from "@/components/orders/order-status-form";
+import { OfflineDeleteOrderIconButton } from "@/components/offline/offline-delete-order-icon-button";
 import { formatDate, formatMoney, formatOrderNumber } from "@/lib/format";
 import {
   readOrderBoardCountsLocally,
@@ -39,6 +41,11 @@ export function OrderBoardView() {
   const [rows, setRows] = useState<LocalOrderBoardRow[]>([]);
   const [loaded, setLoaded] = useState(false);
 
+  function reload() {
+    readOrderBoardCountsLocally().then(setCounts);
+    readOrdersByTabLocally(tab).then(setRows);
+  }
+
   useEffect(() => {
     readOrderBoardCountsLocally().then(setCounts);
   }, []);
@@ -54,6 +61,7 @@ export function OrderBoardView() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
   function countFor(t: OrderBoardTab): number {
@@ -106,29 +114,41 @@ export function OrderBoardView() {
             <div className="overflow-x-auto rounded-sm border border-rule bg-card shadow-sm">
               <table className="w-full text-sm">
                 <tbody>
-                  {rows.map((order) => (
-                    <tr key={order.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
-                      <td className="p-0">
-                        <ShellLink
-                          to={`/customers/${order.customerId}/orders/${order.id}`}
-                          className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:no-underline"
-                        >
-                          <span className="tabular-nums font-semibold text-ink">
-                            {order.orderNumber ? formatOrderNumber(order.orderNumber) : "Pending sync…"}
-                          </span>
-                          <span className="min-w-[8rem] flex-1 truncate text-graphite">{order.customerName}</span>
-                          <span className="tabular-nums text-graphite/60">{order.customerPhonePrimary}</span>
-                          <span className="tabular-nums text-graphite/70">
-                            {order.deliveryDate ? formatDate(new Date(order.deliveryDate)) : "—"}
-                          </span>
-                          <span className={`tabular-nums ${Number(order.balanceAmount) > 0 ? "text-amber" : "text-graphite/40"}`}>
-                            {formatMoney(order.balanceAmount)}
-                          </span>
-                          <StatusBadge status={order.status} />
-                        </ShellLink>
-                      </td>
-                    </tr>
-                  ))}
+                  {rows.map((order) => {
+                    const orderNumberDisplay = order.orderNumber ? formatOrderNumber(order.orderNumber) : "Pending sync…";
+                    return (
+                      <tr key={order.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
+                        <td className="p-0">
+                          <ShellLink
+                            to={`/customers/${order.customerId}/orders/${order.id}`}
+                            className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:no-underline"
+                          >
+                            <span className="tabular-nums font-semibold text-ink">{orderNumberDisplay}</span>
+                            <span className="min-w-[8rem] flex-1 truncate text-graphite">{order.customerName}</span>
+                            <span className="tabular-nums text-graphite/60">{order.customerPhonePrimary}</span>
+                            <span className="tabular-nums text-graphite/70">
+                              {order.deliveryDate ? formatDate(new Date(order.deliveryDate)) : "—"}
+                            </span>
+                            <span className={`tabular-nums ${Number(order.balanceAmount) > 0 ? "text-amber" : "text-graphite/40"}`}>
+                              {formatMoney(order.balanceAmount)}
+                            </span>
+                            <StatusBadge status={order.status} />
+                          </ShellLink>
+                        </td>
+                        <td className="p-0 pr-2">
+                          <OrderStatusForm customerId={order.customerId} orderId={order.id} status={order.status} />
+                        </td>
+                        <td className="p-0 pr-2">
+                          <OfflineDeleteOrderIconButton
+                            customerId={order.customerId}
+                            orderId={order.id}
+                            orderNumberDisplay={orderNumberDisplay}
+                            onDeleted={reload}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

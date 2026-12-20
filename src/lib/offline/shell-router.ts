@@ -11,9 +11,14 @@
 // decodeURIComponent'd) — ownership/existence checks happen in the view
 // itself (against Dexie), never here.
 export type ShellRoute =
+  // Real online /dashboard — S1 Search/Home. Distinct from "dashboard"
+  // below (the /overview stats page) — see offline-app-shell.tsx and
+  // search-home-view.tsx for why these were previously conflated.
+  | { kind: "search-home" }
   | { kind: "dashboard" }
   | { kind: "customer-list" }
   | { kind: "customer-new" }
+  | { kind: "customer-new-order" }
   | { kind: "customer-detail"; customerId: string }
   | { kind: "customer-edit"; customerId: string }
   | { kind: "measurement-edit"; customerId: string }
@@ -26,13 +31,22 @@ export type ShellRoute =
   | { kind: "work-order"; customerId: string; orderId: string }
   | { kind: "receipt"; customerId: string; orderId: string }
   | { kind: "settings" }
+  // Restore is a genuinely server-only, whole-database operation (admin-
+  // gated upload/validate/apply against Postgres) — see restore-unavailable-
+  // view.tsx for why. Matched explicitly so it's never silently dropped
+  // into the generic "fallback" card, which would look identical to "this
+  // page was never cached" instead of saying why it's unavailable.
+  | { kind: "restore-unavailable" }
   // No route matched this pathname (or the root fallback message is the
   // intended content, e.g. no hint cookie) — the shell's existing static
   // "You're offline" card.
   | { kind: "fallback" };
 
 export function matchShellRoute(pathname: string): ShellRoute {
-  if (pathname === "/dashboard" || pathname === "/overview") {
+  if (pathname === "/dashboard") {
+    return { kind: "search-home" };
+  }
+  if (pathname === "/overview") {
     return { kind: "dashboard" };
   }
   if (pathname === "/customers") {
@@ -41,8 +55,14 @@ export function matchShellRoute(pathname: string): ShellRoute {
   if (pathname === "/customers/new") {
     return { kind: "customer-new" };
   }
+  if (pathname === "/customers/new/order") {
+    return { kind: "customer-new-order" };
+  }
   if (pathname === "/orders") {
     return { kind: "order-board" };
+  }
+  if (pathname === "/settings/restore") {
+    return { kind: "restore-unavailable" };
   }
   if (pathname === "/settings") {
     return { kind: "settings" };

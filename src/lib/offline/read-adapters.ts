@@ -215,6 +215,30 @@ export async function readAllCustomersLocally(): Promise<CustomerSearchResult[]>
   });
 }
 
+export interface LocalCustomerListRow {
+  id: string;
+  customerCode: string | null;
+  name: string;
+  phonePrimary: string;
+  createdAt: string;
+}
+
+/** Mirrors customers/page.tsx's legacy list: deletedAt null, orderBy createdAt desc, id/customerCode/name/phonePrimary/createdAt only — no orders/measurements join, that page doesn't show them. Distinct from readAllCustomersLocally() above, which mirrors dashboard/page.tsx's idle list instead (name asc, no createdAt) — the two online pages sort/show different things. */
+export async function readAllCustomersLegacyLocally(): Promise<LocalCustomerListRow[]> {
+  if (!isOfflineDbAvailable()) return [];
+  const db = getOfflineDb();
+  await db.open();
+  const active = (await db.customers.toArray()).filter((c) => !c.deletedAt);
+  active.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  return active.map((c) => ({
+    id: c.id,
+    customerCode: c.customerCode,
+    name: c.name,
+    phonePrimary: c.phonePrimary,
+    createdAt: c.createdAt,
+  }));
+}
+
 export interface LocalCustomerDetail {
   customer: LocalCustomer;
   measurement: LocalMeasurement | null;

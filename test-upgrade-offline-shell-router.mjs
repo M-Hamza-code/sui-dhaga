@@ -23,11 +23,13 @@ function check(label, condition) {
 }
 
 console.log("1. Fixed top-level routes");
-check('"/dashboard" -> dashboard', matchShellRoute("/dashboard").kind === "dashboard");
-check('"/overview" -> dashboard (same view, S1 vs real dashboard both map to it)', matchShellRoute("/overview").kind === "dashboard");
+check('"/dashboard" -> search-home (the real online S1 Search/Home page)', matchShellRoute("/dashboard").kind === "search-home");
+check('"/overview" -> dashboard (the real online stats page, previously conflated with /dashboard)', matchShellRoute("/overview").kind === "dashboard");
 check('"/customers" -> customer-list', matchShellRoute("/customers").kind === "customer-list");
 check('"/customers/new" -> customer-new, never mistaken for a customerId "new"', matchShellRoute("/customers/new").kind === "customer-new");
+check('"/customers/new/order" -> customer-new-order, never mistaken for a customerId "new"', matchShellRoute("/customers/new/order").kind === "customer-new-order");
 check('"/orders" -> order-board', matchShellRoute("/orders").kind === "order-board");
+check('"/settings/restore" -> restore-unavailable, not the generic settings view', matchShellRoute("/settings/restore").kind === "restore-unavailable");
 
 console.log("2. Customer sub-routes");
 {
@@ -63,7 +65,7 @@ console.log("3. Order sub-routes");
 
 console.log("4. Unmatched paths fall back safely");
 check('"/" -> fallback', matchShellRoute("/").kind === "fallback");
-check('"/settings" -> settings (Phase 4 — read-only offline Settings view)', matchShellRoute("/settings").kind === "settings");
+check('"/settings" -> settings (Phase 4 — editable offline Settings view)', matchShellRoute("/settings").kind === "settings");
 check('"/offline" -> fallback (never routes to itself)', matchShellRoute("/offline").kind === "fallback");
 check('empty string -> fallback, never throws', matchShellRoute("").kind === "fallback");
 

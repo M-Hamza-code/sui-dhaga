@@ -247,7 +247,19 @@ export interface LocalDesignOption {
   isActive: boolean;
 }
 
-/** Read-only reference cache of the single ShopSettings row — never offline-writable (Correction 7). */
+/**
+ * Local cache of the single ShopSettings row. Phase 4 (offline parity
+ * fix) made this offline-writable — this file previously documented it
+ * as "never offline-writable (Correction 7)", which the user's own
+ * follow-up correction explicitly reversed: "Do not automatically
+ * exclude Settings editing... Investigate what would be required to
+ * support [it] offline without risking data or business logic." It
+ * genuinely is feasible (see enqueueUpdateShopSettings, sync-engine.ts):
+ * ShopSettings is a true singleton with its own `updatedAt`, the exact
+ * same shape the existing Customer/Order baseUpdatedAt-guard pattern
+ * already handles — unlike Restore (restore-unavailable-view.tsx),
+ * which is a genuine, evidenced server-only limitation.
+ */
 export interface LocalShopSettings {
   id: string;
   singleton: true;
@@ -262,6 +274,9 @@ export interface LocalShopSettings {
   defaultPrices: unknown;
   defaultAdvancePercent: string | null;
   updatedAt: string; // ISO
+  /** Same meaning as LocalCustomer.baseUpdatedAt — the server's last CONFIRMED updatedAt, frozen at dispatch as the UPDATE_SHOP_SETTINGS conflict-guard's concurrency token. */
+  baseUpdatedAt: string | null;
+  syncStatus: SyncStatus;
 }
 
 // ── Sync queue (no server equivalent — purely local bookkeeping) ──────
@@ -280,7 +295,11 @@ export type SyncOp =
   | "UPDATE_ORDER"
   // Step 55 — Delete Order. Never deletes the Customer (Rule A) — see
   // sync-engine.ts's enqueueDeleteOrder and order-delete.ts.
-  | "DELETE_ORDER";
+  | "DELETE_ORDER"
+  // Phase 4 (offline parity fix) — Settings editing. Same baseUpdatedAt-
+  // guard pattern as UPDATE_CUSTOMER/UPDATE_ORDER, against the single
+  // ShopSettings singleton row instead of a per-id record.
+  | "UPDATE_SHOP_SETTINGS";
 
 export type SyncQueueStatus = "pending" | "sending" | "synced" | "failed";
 

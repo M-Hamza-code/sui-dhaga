@@ -322,7 +322,10 @@
     "adminEmail": "Admin Email",
     "setupNeededTitle": "Add your shop details",
     "setupNeededBody": "Receipts and work orders print your shop name, phone, and address at the top. Until these are filled in, customers receive a receipt with no way to contact you.",
-    "offlineReadOnlyNotice": "You're offline — showing the settings last saved on this device. Connect to the internet to make changes."
+    "offlineEditNotice": "You're offline — changes are saved on this device now and will sync automatically once you're back online.",
+    "offlinePendingSync": "Not yet synced to the server",
+    "restoreUnavailableHeading": "Restore needs an internet connection",
+    "restoreUnavailableBody": "Restoring a backup reads and writes the whole shop database on the server, so it can only run while you're online. Everything else you've saved on this device is safe."
   },
   "settingsMenu": {
     "profile": "Profile",
@@ -393,6 +396,7 @@
     "intro": "These edits couldn't be saved to the server because the same record was changed somewhere else. Nothing has been lost — choose which version to keep.",
     "orderLabelTemplate": "Order {number} — {customer}",
     "unknownCustomer": "Unknown customer",
+    "shopSettingsLabel": "Shop Settings",
     "viewRecord": "View record",
     "keepLocal": "Keep my version",
     "useServer": "Use the server's version",

@@ -24,7 +24,7 @@ import { useRouter } from "next/navigation";
 import type { DesignOption, SuitType, CollarType, BainType, CuffType, GheraType, MeasurementMode, CoatGarmentSelection, OrderStatus } from "@prisma/client";
 import { createCustomerAndOrder } from "@/lib/customer-order-actions";
 import { getOfflineDb, isOfflineDbAvailable } from "@/lib/offline/db";
-import { enqueueCreateOrder, enqueueUpdateOrder, processSyncQueue } from "@/lib/offline/sync-engine";
+import { enqueueCreateCustomer, enqueueCreateOrder, enqueueUpdateOrder, processSyncQueue } from "@/lib/offline/sync-engine";
 import { navigateAfterLocalSave } from "@/lib/offline/navigate";
 import { printPreviewUrl } from "@/lib/order-navigation";
 // Step 28: broadened from Prisma's Measurement type to this shared shape —
@@ -1325,6 +1325,49 @@ export function OrderForm({
   // (customer-identity-card.tsx's sibling for orders). The order itself
   // is durably saved locally the instant enqueueCreateOrder resolves,
   // regardless of which destination is chosen next.
+  // Offline parity fix — mode="new" local-first fallback, reached only
+  // when createCustomerAndOrder's network call itself fails (see
+  // handleSubmit's isNewCustomer branch above). Composes the two
+  // existing, already-tested local-first primitives instead of a new
+  // combined sync op: enqueueCreateCustomer generates this device's own
+  // permanent customer id (crypto.randomUUID — already the server's
+  // real primary key, not a temp id swapped out later; see that
+  // function's own comment), then enqueueCreateOrder is called with
+  // that same id. processSyncQueue's own dependency-ordering already
+  // keeps the order's sync from firing before its customer's (see
+  // sync-engine.ts's selectNextPendingItem) — the same guarantee this
+  // form's mode="existing" branch below already relies on for a
+  // customer created offline moments earlier.
+  async function submitNewCustomerOrderOffline(formData: FormData) {
+    const customerResult = await enqueueCreateCustomer({
+      name: state.customerName,
+      phonePrimary: state.customerPhonePrimary,
+      phoneSecondary: state.customerPhoneSecondary,
+      address: state.customerAddress,
+    });
+    if (!customerResult.queued || !customerResult.id) {
+      setLocalError(customerResult.message ?? "Could not save customer.");
+      setSubmitting(false);
+      return;
+    }
+
+    const orderResult = await enqueueCreateOrder(customerResult.id, formData);
+    if (!orderResult.queued || !orderResult.id) {
+      setLocalError(orderResult.message ?? "Could not save order.");
+      setSubmitting(false);
+      return;
+    }
+
+    clearOrderDraft(draftKey);
+    processSyncQueue().catch(() => {});
+    // Same destination mode="existing" already uses when offline (see
+    // the plain handleSubmit branch below) — the customer's own profile,
+    // where PendingOrdersNotice shows the new order as pending. Print
+    // Preview reads the order live from Postgres and would 404 for one
+    // that hasn't synced yet.
+    navigateAfterLocalSave(router, `/customers/${customerResult.id}`);
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (isNewCustomer) {
       // Follow-up fix — now intercepted and called directly (previously
@@ -1338,7 +1381,25 @@ export function OrderForm({
       setLocalError(null);
       setSubmitting(true);
       const formData = new FormData(event.currentTarget);
-      const result = await createCustomerAndOrder(formData);
+
+      // Offline parity fix — createCustomerAndOrder is a Server Action;
+      // calling it with no network throws at the RPC-transport layer
+      // (same class of failure fetchCustomerSearch() already treats this
+      // way — see use-customer-search.ts). That throw, and ONLY that
+      // throw, falls back to the local-first path below. A normal
+      // {ok:false} validation rejection from a reachable server is
+      // unchanged and still handled exactly as before.
+      let result: Awaited<ReturnType<typeof createCustomerAndOrder>> | null;
+      try {
+        result = await createCustomerAndOrder(formData);
+      } catch {
+        result = null;
+      }
+
+      if (result === null) {
+        await submitNewCustomerOrderOffline(formData);
+        return;
+      }
 
       if (!result.ok) {
         setLocalError(result.error);

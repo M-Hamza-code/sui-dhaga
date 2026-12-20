@@ -266,6 +266,11 @@ export async function GET() {
           defaultPrices: shopSettings.defaultPrices,
           defaultAdvancePercent: decimalToString(shopSettings.defaultAdvancePercent),
           updatedAt: shopSettings.updatedAt.toISOString(),
+          // Phase 4 (offline parity fix) — same "this device's own
+          // confirmed baseline" meaning as Customer/Order's own
+          // baseUpdatedAt (see LocalCustomer's comment) — what
+          // enqueueUpdateShopSettings's conflict guard checks against.
+          baseUpdatedAt: shopSettings.updatedAt.toISOString(),
         }
       : null,
     // Backup & Restore — bumped by 1 every time a restore completes (see

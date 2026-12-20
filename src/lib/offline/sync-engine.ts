@@ -28,6 +28,7 @@ import type {
   LocalCoatMeasurement,
   LocalOrder,
   LocalOrderItem,
+  LocalShopSettings,
   SuitType,
   CollarType,
   BainType,
@@ -36,6 +37,12 @@ import type {
   MeasurementMode,
   CoatGarmentSelection,
 } from "./types";
+// Phase 4 (offline parity fix) — plain module, same client-safe
+// classification as customer-validation.ts above, reused here for the
+// exact same reason: enqueueUpdateShopSettings validates with the SAME
+// rule updateShopSettings (Server Action) and the new
+// /api/sync/shop-settings-update Route Handler both use.
+import { parseShopSettingsInput, type ShopSettingsFields } from "@/lib/shop-settings-validation";
 // customer-validation.ts is a plain module (no "use server", no Prisma
 // import — confirmed in the approved Phase 1 architecture's own
 // classification) — safe to import client-side. Reused here for local,
@@ -342,6 +349,97 @@ export async function enqueueUpdateCustomer(
   }
 
   return { queued: true, id: customerId };
+}
+
+// ── Settings update (Phase 4, offline parity fix) ───────────────────────
+
+// Carries the RAW fields (not the locally-parsed result) — same "never
+// trust the client's own parse, re-validate server-side independently"
+// rule applyCustomerUpdateSync already follows for UPDATE_CUSTOMER. The
+// local-only parse below is for fast feedback (reject before writing
+// locally), not what gets sent over the wire.
+export interface UpdateShopSettingsPayload extends ShopSettingsFields {
+  /** Frozen for real at first dispatch (prepareItemForDispatch) — same rule as UPDATE_CUSTOMER/UPDATE_ORDER. */
+  baseUpdatedAt: string;
+}
+
+export interface ShopSettingsEnqueueResult {
+  queued: boolean;
+  reason?: "invalid-input" | "no-indexeddb" | "storage-error";
+  message?: string;
+}
+
+/**
+ * Local-first Settings edit. ShopSettings is a true singleton (no
+ * tenant column on this branch, @unique `singleton` flag server-side) —
+ * this is the one enqueue function in this file that doesn't take an
+ * id, since there is only ever one row to find. Same baseUpdatedAt-
+ * guard/conflict pattern as enqueueUpdateCustomer above: this device's
+ * own currently-stored row supplies a placeholder baseline at enqueue
+ * time, re-resolved from the live local record for real at first
+ * dispatch (see OPS_WITH_LIVE_BASELINE/readLiveBaseline below).
+ */
+export async function enqueueUpdateShopSettings(input: ShopSettingsFields): Promise<ShopSettingsEnqueueResult> {
+  if (!isOfflineDbAvailable()) {
+    return { queued: false, reason: "no-indexeddb" };
+  }
+
+  const parsed = parseShopSettingsInput(input);
+  if (!parsed.ok) {
+    return { queued: false, reason: "invalid-input", message: parsed.error };
+  }
+
+  const db = getOfflineDb();
+  const idempotencyKey = generateIdempotencyKey();
+  const now = new Date().toISOString();
+
+  try {
+    await db.transaction("rw", [db.shopSettings, db.syncQueue], async () => {
+      const existing = (await db.shopSettings.toArray())[0];
+      const baseUpdatedAt = existing?.baseUpdatedAt ?? existing?.updatedAt ?? now;
+      const id = existing?.id ?? crypto.randomUUID();
+
+      const row: LocalShopSettings = {
+        id,
+        singleton: true,
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+        address: parsed.data.address,
+        tagline: parsed.data.tagline,
+        defaultPrices: parsed.data.defaultPrices,
+        defaultAdvancePercent: parsed.data.defaultAdvancePercent,
+        updatedAt: now,
+        baseUpdatedAt: existing?.baseUpdatedAt ?? null,
+        syncStatus: "pending",
+      };
+      await db.shopSettings.put(row);
+
+      const payload: UpdateShopSettingsPayload = {
+        name: input.name,
+        phone: input.phone,
+        address: input.address,
+        tagline: input.tagline,
+        defaultAdvancePercent: input.defaultAdvancePercent,
+        prices: input.prices,
+        baseUpdatedAt,
+      };
+      const item: SyncQueueItem = {
+        op: "UPDATE_SHOP_SETTINGS",
+        payload,
+        status: "pending",
+        attempts: 0,
+        lastError: null,
+        idempotencyKey,
+        createdAt: Date.now(),
+        baselineResolved: false,
+      };
+      await db.syncQueue.add(item);
+    });
+  } catch (error) {
+    return { queued: false, reason: "storage-error", message: describeOfflineStorageError(error) };
+  }
+
+  return { queued: true };
 }
 
 // ── Measurement save (Phase 6) ──────────────────────────────────────────
@@ -1025,6 +1123,10 @@ async function readLiveBaseline(item: SyncQueueItem): Promise<string | null> {
     const customer = await db.customers.get(payload.customerId);
     return customer?.baseUpdatedAt || null;
   }
+  if (item.op === "UPDATE_SHOP_SETTINGS") {
+    const existing = (await db.shopSettings.toArray())[0];
+    return existing?.baseUpdatedAt || null;
+  }
   return null;
 }
 
@@ -1055,7 +1157,7 @@ export type DispatchPrepResult =
  * record; it does not mutate the object already in memory). The network
  * is only ever contacted after this resolves `ok: true`.
  */
-const OPS_WITH_LIVE_BASELINE: readonly SyncOp[] = ["UPDATE_ORDER", "UPDATE_CUSTOMER", "UPDATE_ORDER_STATUS"];
+const OPS_WITH_LIVE_BASELINE: readonly SyncOp[] = ["UPDATE_ORDER", "UPDATE_CUSTOMER", "UPDATE_ORDER_STATUS", "UPDATE_SHOP_SETTINGS"];
 
 export async function prepareItemForDispatch(item: SyncQueueItem, deps: DispatchPrepDeps): Promise<DispatchPrepResult> {
   if (item.baselineResolved || !OPS_WITH_LIVE_BASELINE.includes(item.op)) {
@@ -1265,6 +1367,20 @@ export async function processSyncQueue(): Promise<ProcessResult> {
             .equals(payload.orderId)
             .modify({ syncStatus: "synced" })
             .catch(() => {});
+        } else if (item.op === "UPDATE_SHOP_SETTINGS") {
+          const data = outcome.data as { updatedAt?: string } | undefined;
+          // Same "sibling operation's own successful sync" rule as
+          // UPDATE_CUSTOMER/UPDATE_ORDER above — baseUpdatedAt advances
+          // here too. Modifies every row in the table (there is only
+          // ever one) rather than requiring the payload to carry an id.
+          if (data?.updatedAt) {
+            await db.shopSettings
+              .toCollection()
+              .modify({ syncStatus: "synced", updatedAt: data.updatedAt, baseUpdatedAt: data.updatedAt })
+              .catch(() => {});
+          } else {
+            await db.shopSettings.toCollection().modify({ syncStatus: "synced" }).catch(() => {});
+          }
         }
         syncedCount++;
         continue;
@@ -1297,6 +1413,8 @@ export async function processSyncQueue(): Promise<ProcessResult> {
         } else if (item.op === "UPDATE_ORDER" || item.op === "UPDATE_ORDER_STATUS") {
           const payload = item.payload as UpdateOrderPayload | UpdateOrderStatusPayload;
           await db.orders.update(payload.orderId, { syncStatus: "conflict" }).catch(() => {});
+        } else if (item.op === "UPDATE_SHOP_SETTINGS") {
+          await db.shopSettings.toCollection().modify({ syncStatus: "conflict" }).catch(() => {});
         }
         // DELETE_ORDER: no local order row exists to flag (already
         // deleted at enqueue time) — the conflict is still visible and
@@ -1433,8 +1551,8 @@ export interface ConflictEntry {
   op: SyncOp;
   /** Which record this edit was for — used to look up a human name for it. */
   recordId: string;
-  /** "customer" | "order" — which local table `recordId` belongs to. */
-  recordType: "customer" | "order";
+  /** "customer" | "order" | "shop-settings" — which local table `recordId` belongs to. */
+  recordType: "customer" | "order" | "shop-settings";
   /** The server's message from the 409, shown as-is. */
   message: string;
   /** True when the server gave us a baseline, i.e. "keep mine" can work. */
@@ -1476,6 +1594,18 @@ export async function readConflicts(): Promise<ConflictEntry[]> {
         op: item.op,
         recordId: payload.orderId,
         recordType: "order",
+        message: item.lastError ?? "",
+        canKeepLocal: !!item.conflictServerUpdatedAt,
+      });
+    } else if (item.op === "UPDATE_SHOP_SETTINGS") {
+      // No per-record id to look up — there is only ever one row.
+      // sync-conflicts.tsx renders a fixed "Shop Settings" label for
+      // this recordType instead of looking one up.
+      entries.push({
+        queueItemId: item.id,
+        op: item.op,
+        recordId: "shop-settings",
+        recordType: "shop-settings",
         message: item.lastError ?? "",
         canKeepLocal: !!item.conflictServerUpdatedAt,
       });
@@ -1551,6 +1681,8 @@ export async function resolveConflictKeepLocal(queueItemId: number): Promise<Res
   } else if (item.op === "UPDATE_ORDER" || item.op === "UPDATE_ORDER_STATUS") {
     const p = item.payload as UpdateOrderPayload | UpdateOrderStatusPayload;
     await db.orders.update(p.orderId, { syncStatus: "pending" }).catch(() => {});
+  } else if (item.op === "UPDATE_SHOP_SETTINGS") {
+    await db.shopSettings.toCollection().modify({ syncStatus: "pending" }).catch(() => {});
   }
   // DELETE_ORDER: no local order row exists to flag back to "pending" —
   // it was already removed from Dexie at enqueue time. The rebased
@@ -1594,6 +1726,8 @@ export async function resolveConflictUseServer(queueItemId: number): Promise<Res
   } else if (item.op === "UPDATE_ORDER" || item.op === "UPDATE_ORDER_STATUS") {
     const p = item.payload as UpdateOrderPayload | UpdateOrderStatusPayload;
     await db.orders.update(p.orderId, { syncStatus: "synced" }).catch(() => {});
+  } else if (item.op === "UPDATE_SHOP_SETTINGS") {
+    await db.shopSettings.toCollection().modify({ syncStatus: "synced" }).catch(() => {});
   }
   // DELETE_ORDER: no local row to mark — it's already gone. Deleting
   // this queue item above is itself what unblocks the re-pull below:
@@ -1716,6 +1850,11 @@ function requestFor(item: SyncQueueItem): { url: string; body: unknown } | null 
         body: { customerId: payload.customerId, orderId: payload.orderId, baseUpdatedAt: payload.baseUpdatedAt },
       };
     }
+    case "UPDATE_SHOP_SETTINGS":
+      return {
+        url: "/api/sync/shop-settings-update",
+        body: { ...(item.payload as UpdateShopSettingsPayload), idempotencyKey: item.idempotencyKey },
+      };
     default:
       return null;
   }

@@ -32,6 +32,7 @@ import { SESSION_HINT_COOKIE } from "@/lib/session";
 import { matchShellRoute, type ShellRoute } from "@/lib/offline/shell-router";
 import { OfflineNavContext } from "@/components/offline/offline-nav-context";
 import { DashboardView } from "@/components/offline/views/dashboard-view";
+import { SearchHomeView } from "@/components/offline/views/search-home-view";
 import { CustomerListView } from "@/components/offline/views/customer-list-view";
 import { CustomerDetailView } from "@/components/offline/views/customer-detail-view";
 import { NewCustomerView } from "@/components/offline/views/new-customer-view";
@@ -46,6 +47,8 @@ import { PrintPreviewView } from "@/components/offline/views/print-preview-view"
 import { WorkOrderView } from "@/components/offline/views/work-order-view";
 import { ReceiptView } from "@/components/offline/views/receipt-view";
 import { SettingsView } from "@/components/offline/views/settings-view";
+import { NewCustomerOrderView } from "@/components/offline/views/new-customer-order-view";
+import { RestoreUnavailableView } from "@/components/offline/views/restore-unavailable-view";
 import { OfflineAppShell } from "@/components/offline/offline-app-shell";
 
 function hasSessionHintCookie(): boolean {
@@ -85,12 +88,16 @@ function FallbackCard() {
 
 function renderRoute(route: ShellRoute): React.ReactNode {
   switch (route.kind) {
+    case "search-home":
+      return <SearchHomeView />;
     case "dashboard":
       return <DashboardView />;
     case "customer-list":
       return <CustomerListView />;
     case "customer-new":
       return <NewCustomerView />;
+    case "customer-new-order":
+      return <NewCustomerOrderView />;
     case "customer-detail":
       return <CustomerDetailView customerId={route.customerId} />;
     case "customer-edit":
@@ -115,6 +122,8 @@ function renderRoute(route: ShellRoute): React.ReactNode {
       return <ReceiptView customerId={route.customerId} orderId={route.orderId} />;
     case "settings":
       return <SettingsView />;
+    case "restore-unavailable":
+      return <RestoreUnavailableView />;
     case "fallback":
       return <FallbackCard />;
   }

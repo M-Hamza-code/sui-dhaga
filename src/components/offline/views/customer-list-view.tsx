@@ -1,27 +1,27 @@
 "use client";
 
-// Phase 3 (offline shell), Group 4 — offline equivalent of the idle
-// (no-query) customer list src/app/(app)/dashboard/page.tsx shows,
-// reusing readAllCustomersLocally() (Phase 2, read-adapters.ts) — the
-// same local-first query that page has no Postgres equivalent for
-// online either way. Search itself is not reproduced here (typing a
-// query needs network-aware debouncing/UI this phase doesn't add) — the
-// full, unfiltered list is still enough to find and open any customer.
+// Offline equivalent of the actual legacy customer list,
+// src/app/(app)/customers/page.tsx — deletedAt null, createdAt desc,
+// id/customerCode/name/phonePrimary/createdAt, no search. Distinct from
+// the real online /dashboard (S1 Search/Home, see search-home-view.tsx) —
+// this file previously served AS the dashboard's idle list by mistake
+// (name-asc, no Created column), which was the other half of the
+// "/dashboard shows the wrong screen" regression fixed alongside this.
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ShellLink } from "@/components/offline/shell-link";
-import { readAllCustomersLocally } from "@/lib/offline/read-adapters";
-import type { CustomerSearchResult } from "@/lib/customer-search";
+import { formatDate } from "@/lib/format";
+import { readAllCustomersLegacyLocally, type LocalCustomerListRow } from "@/lib/offline/read-adapters";
 import { en } from "@/lib/locale";
 
 export function CustomerListView() {
-  const [customers, setCustomers] = useState<CustomerSearchResult[]>([]);
+  const [customers, setCustomers] = useState<LocalCustomerListRow[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    readAllCustomersLocally().then((result) => {
+    readAllCustomersLegacyLocally().then((result) => {
       if (cancelled) return;
       setCustomers(result);
       setLoaded(true);
@@ -56,6 +56,7 @@ export function CustomerListView() {
                   <th className="px-4 py-2.5">{en.customersList.columns.code}</th>
                   <th className="px-4 py-2.5">{en.customersList.columns.name}</th>
                   <th className="px-4 py-2.5">{en.customersList.columns.phone}</th>
+                  <th className="px-4 py-2.5">{en.customersList.columns.created}</th>
                 </tr>
               </thead>
               <tbody>
@@ -80,6 +81,14 @@ export function CustomerListView() {
                         className="block w-full px-4 py-3 text-left tabular-nums text-graphite hover:no-underline"
                       >
                         {customer.phonePrimary}
+                      </ShellLink>
+                    </td>
+                    <td className="p-0">
+                      <ShellLink
+                        to={`/customers/${customer.id}`}
+                        className="block w-full px-4 py-3 text-left tabular-nums text-graphite/70 hover:no-underline"
+                      >
+                        {formatDate(new Date(customer.createdAt))}
                       </ShellLink>
                     </td>
                   </tr>

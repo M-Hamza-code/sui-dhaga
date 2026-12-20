@@ -76,6 +76,9 @@ export function SyncConflicts() {
             label: customer?.name ?? en.syncConflicts.unknownCustomer,
             href: `/customers/${entry.recordId}`,
           });
+        } else if (entry.recordType === "shop-settings") {
+          // No per-record lookup — there is only ever one Settings row.
+          resolved.push({ ...entry, label: en.syncConflicts.shopSettingsLabel, href: "/settings" });
         } else {
           const order = await db.orders.get(entry.recordId);
           const customer = order ? await db.customers.get(order.customerId) : undefined;

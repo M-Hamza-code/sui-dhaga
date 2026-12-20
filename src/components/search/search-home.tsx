@@ -246,7 +246,11 @@ export function SearchHome({ allCustomers }: { allCustomers: CustomerSearchResul
  * idle list passes false for every row — nothing is "the top result"
  * until a search has run.
  */
-function CustomerRow({
+// Exported (Phase 4 offline parity fix) so search-home-view.tsx (the
+// offline equivalent of this screen) can reuse the exact same row
+// markup instead of a second copy that could drift from this one.
+// Nothing about this function changed otherwise.
+export function CustomerRow({
   customer,
   isTop,
   onOpen,

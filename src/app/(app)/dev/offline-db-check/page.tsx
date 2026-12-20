@@ -290,6 +290,8 @@ export default function OfflineDbCheckPage() {
           defaultPrices: {},
           defaultAdvancePercent: null,
           updatedAt: now,
+          baseUpdatedAt: now,
+          syncStatus: "synced",
         };
         await db.shopSettings.put(row);
         const back = await db.shopSettings.get(testId);

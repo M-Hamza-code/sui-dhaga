@@ -91,8 +91,13 @@ try {
   check("the file no longer imports redirect from next/navigation", !source.includes('from "next/navigation"'));
   // Strip comments first — the explanatory comments above deliberately
   // mention "redirect()" in prose; only CODE usage matters here.
+  // Split on /\r?\n/ (not "\n") so a CRLF checkout doesn't leave a
+  // trailing \r on each line: JS `.` never crosses \r, so `//.*$` would
+  // silently fail to strip comments, and `line === "}"` below would
+  // never match a `}\r` line. Both are line-ending bugs in the test, not
+  // the code — the assertions themselves are unchanged.
   const codeOnly = source
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
   check("no functional redirect( call exists in the actual code", !/\bredirect\(/.test(codeOnly));
@@ -128,7 +133,7 @@ try {
   let thirdOccurrenceFound = false;
   for (const { file, name } of dependencyFunctions) {
     const depSource = readFileSync(file, "utf8");
-    const lines = depSource.split("\n");
+    const lines = depSource.split(/\r?\n/);
     const startIndex = lines.findIndex((line) => line.includes(`function ${name}(`));
     if (startIndex === -1) {
       console.error(`  -> could not locate function ${name} in ${file} to check`);

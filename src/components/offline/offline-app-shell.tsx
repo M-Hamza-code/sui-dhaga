@@ -34,9 +34,16 @@ import { ShellLink } from "@/components/offline/shell-link";
 import { SyncStatusIndicator } from "@/components/offline/sync-status-indicator";
 import { en } from "@/lib/locale";
 
+// Phase 4 fix — this previously had /dashboard and /customers swapped
+// relative to the real online nav (app-shell.tsx), which is the other
+// half of the "/dashboard shows the wrong screen" regression: the rail
+// itself pointed "Dashboard" at /dashboard and "Customers/Search" at
+// /customers, backwards from online's own NAV. Now byte-for-byte the
+// same hrefs/owns as app-shell.tsx's NAV (minus BackupExportControls/
+// SettingsMenu, which stay online-only — see this file's header).
 const NAV = [
-  { href: "/overview", label: en.nav.dashboard, Icon: LayoutDashboard, owns: ["/overview", "/dashboard"] },
-  { href: "/customers", label: en.nav.customersSearch, Icon: Users, owns: ["/customers"] },
+  { href: "/overview", label: en.nav.dashboard, Icon: LayoutDashboard, owns: ["/overview"] },
+  { href: "/dashboard", label: en.nav.customersSearch, Icon: Users, owns: ["/dashboard", "/customers"] },
   { href: "/orders", label: en.nav.orderBoard, Icon: ClipboardList, owns: ["/orders"] },
 ] as const;
 

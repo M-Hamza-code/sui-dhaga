@@ -40,7 +40,7 @@ interface InitialSyncResponse {
   orderItems: Omit<LocalOrderItem, "syncStatus">[];
   measurementSnapshots: Omit<LocalMeasurementSnapshot, "syncStatus">[];
   designOptions: LocalDesignOption[];
-  shopSettings: Omit<LocalShopSettings, never> | null;
+  shopSettings: Omit<LocalShopSettings, "syncStatus"> | null;
   restoreGeneration: number;
 }
 
@@ -289,9 +289,13 @@ export async function runInitialSync(): Promise<InitialSyncResult> {
           data.measurementSnapshots.map((s): LocalMeasurementSnapshot => ({ ...s, syncStatus: "synced" }))
         );
         await db.designOptions.bulkPut(data.designOptions);
-        if (data.shopSettings) {
-          await db.shopSettings.put(data.shopSettings as LocalShopSettings);
-        }
+        // Phase 4 (offline parity fix) — ShopSettings can now have a
+        // locally-pending (not yet synced) or conflicted edit in flight
+        // too (enqueueUpdateShopSettings), so it goes through the same
+        // guard as customers/measurements/orders above instead of the
+        // blind put() this used to be, which would have silently
+        // clobbered an unsynced Settings edit on the next pull.
+        await bulkPutPreservingPendingEdits<LocalShopSettings>(db.shopSettings, data.shopSettings ? [data.shopSettings] : []);
 
         // Written last, inside the same transaction, so it only commits
         // — and therefore only reflects "successful" — alongside every
