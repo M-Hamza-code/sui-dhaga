@@ -40,14 +40,14 @@ export function OfflinePrintShell({
         </ShellLink>
       </div>
 
-      {/* Thermal roll, 76.2mm wide, any height — same rules and reasoning as print-preview-shell.tsx. */}
-      <div className={`mx-auto p-6 print:mx-0 print:w-[76.2mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+      {/* Thermal roll, 72mm printable width, any height — same rules and reasoning as print-preview-shell.tsx. */}
+      <div className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex justify-end print:hidden">
           <PrintButton label={printLabel} />
         </div>
 
         <div
-          className={`rounded-sm border border-rule bg-card p-8 text-graphite print:rounded-none print:border-0 print:bg-white print:p-0 print:px-[2mm] print:text-black ${
+          className={`rounded-sm border border-rule bg-card p-8 text-graphite print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black ${
             wide ? "mx-auto w-fit print:mx-0 print:w-full" : ""
           }`}
         >

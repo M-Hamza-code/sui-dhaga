@@ -191,9 +191,9 @@ try {
   check("pocketA's label appears exactly once overall (not also duplicated for suit 2)", countLabelOccurrences(html, pocketA.label) === 1);
   check("the page prints at most 3 distinct pocket-style boxes total (1 + 2, nothing extra)", [pocketA.label, pocketB.label, pocketC.label].reduce((sum, l) => sum + countLabelOccurrences(html, l), 0) === 3);
 
-  console.log("4. The actual print CSS is present in the served HTML (76.2mm thermal roll, single column)");
+  console.log("4. The actual print CSS is present in the served HTML (72mm thermal printable width, single column)");
   check("the @media print @page rule is present in the real response", html.includes("@media print") && /@page\s*\{\s*margin:\s*0;?\s*\}/.test(html));
-  check("the print container is the 76.2mm thermal width, with no A4 landscape size left", html.includes("print:w-[76.2mm]") && !html.includes("A4 landscape"));
+  check("the print container is the 72mm thermal printable width, with no A4 landscape size left", html.includes("print:w-[72mm]") && !html.includes("A4 landscape"));
 
   console.log("5. Structural isolation: suit 1's pocket box is not inside suit 2's half, and vice versa");
   // Each suit's whole half is one WorkOrderHalf block; splitting the raw

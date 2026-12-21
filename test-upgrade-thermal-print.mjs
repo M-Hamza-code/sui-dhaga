@@ -1,11 +1,14 @@
-// Regression test for the 76.2mm thermal-roll print layout of the Receipt
-// and the Work Order (Black Copper BC-86AC, 3-inch paper):
-//   - both documents print exactly 76.2mm wide, left-aligned;
+// Regression test for the 72mm-printable-width thermal-roll print layout of
+// the Receipt and the Work Order (Black Copper BC-86AC, ~79.5mm roll, 72mm
+// printable width):
+//   - both documents print exactly 72mm wide, left-aligned;
 //   - height is never fixed (no aspect-ratio box, no A4 page size) — each
 //     document is exactly as tall as its content;
 //   - the Work Order is ONE vertical column: every suit's slip directly
 //     below the previous one, none beside another;
-//   - nothing (text, measurement, amount, style box) overflows the 76.2mm
+//   - Receipt and Work Order each carry their own independent @page size
+//     override, neither inheriting a default Letter/A4 page;
+//   - nothing (text, measurement, amount, style box) overflows the 72mm
 //     width, including a long customer name and a very large amount.
 //
 // Needs a REAL running Next.js server and the REAL authenticated Receipt/
@@ -85,12 +88,12 @@ async function waitUntilReady(timeoutMs = 90000) {
   return false;
 }
 
-// Runs inside the page: measures the 76.2mm container, the work-order
+// Runs inside the page: measures the 72mm container, the work-order
 // slips, and anything poking outside the container's own box.
 const MEASURE_SCRIPT = `
 document.fonts.ready.then(() => setTimeout(() => {
   const mm = (px) => (px / 96) * 25.4;
-  const root = document.querySelector('[class*="print:w-[76.2mm]"]');
+  const root = document.querySelector('[class*="print:w-[72mm]"]');
   const out = { found: !!root };
   if (root) {
     const rr = root.getBoundingClientRect();
@@ -293,34 +296,34 @@ try {
   const woDom = workOrder.raw.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "");
   const rcDom = receipt.raw.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "");
 
-  console.log("1. Print CSS: 76.2mm roll, no fixed height, no landscape/two-up");
+  console.log("1. Print CSS: 72mm printable width, no fixed height, no landscape/two-up");
   for (const [name, dom] of [["Work Order", woDom], ["Receipt", rcDom]]) {
     check(`${name}: @page margin is zeroed (no 14mm/8mm sheet margin)`, /@page\s*\{\s*margin:\s*0;?\s*\}/.test(dom));
-    check(`${name}: print container is exactly 76.2mm wide`, dom.includes("print:w-[76.2mm]"));
+    check(`${name}: print container is exactly 72mm wide`, dom.includes("print:w-[72mm]"));
     check(`${name}: no A4 / landscape page size anywhere`, !/size:\s*A4|landscape/.test(dom));
     check(`${name}: no fixed-height aspect-ratio box`, !dom.includes("aspect-["));
+    check(`${name}: has its own explicit 72mm page size with a generous height (no default-Letter page splitting/blank paper)`, /@page\s*\{\s*size:\s*72mm\s+10000mm;\s*margin:\s*0;?\s*\}/.test(dom));
   }
   check("Work Order: measurement groups print side-by-side (grid-cols-2), not stacked", woDom.includes("grid-cols-2"));
   check("Work Order: no fixed-ratio two-per-A4-sheet box left over", !woDom.includes("aspect-[297"));
   check("Work Order: no forced page break between slips", !woDom.includes("break-after-page"));
-  check("Work Order: explicit 76.2mm page size with a generous height (no default-Letter page splitting)", /@page\s*\{\s*size:\s*76\.2mm\s+10000mm;\s*margin:\s*0;?\s*\}/.test(woDom));
 
   if (CHROME) {
     console.log("2. Work Order layout (print CSS laid out in Chrome)");
     const woM = measure("work-order-measure.html", await buildStandaloneHtml(workOrder.raw, { printAsAll: true }));
     check("Work Order measured", !!woM?.found);
     if (woM?.found) {
-      check(`container is 76.2mm wide (got ${woM.containerMm.toFixed(2)}mm)`, Math.abs(woM.containerMm - 76.2) < 0.2);
+      check(`container is 72mm wide (got ${woM.containerMm.toFixed(2)}mm)`, Math.abs(woM.containerMm - 72) < 0.2);
       check(`container starts at the left edge of its box (got ${woM.containerLeftMm.toFixed(2)}mm)`, woM.containerLeftMm >= 0);
       check(`4 suits print as 4 slips (got ${woM.slips.length})`, woM.slips.length === 4);
       const lefts = woM.slips.map((s) => s.leftMm);
       check("every slip has the same left edge (single column)", Math.max(...lefts) - Math.min(...lefts) < 0.3);
-      check("every slip is 72.2mm wide (76.2mm minus 2mm side padding each side)", woM.slips.every((s) => Math.abs(s.widthMm - 72.2) < 0.2));
+      check("every slip fills the full 72mm printable width (no extra side inset)", woM.slips.every((s) => Math.abs(s.widthMm - 72) < 0.2));
       const stacked = woM.slips.every((s, i) => i === 0 || (s.top >= woM.slips[i - 1].bottom - 0.5 && s.top - woM.slips[i - 1].bottom < 16));
       check("each slip starts directly below the previous one (no overlap, no big gap)", stacked);
       const heights = new Set(woM.slips.map((s) => Math.round(s.heightMm)));
       check("slip heights follow content (not all identical fixed-height boxes)", heights.size > 1);
-      check(`nothing overflows or is clipped at the 76.2mm edge (${woM.offenders.length} offenders${woM.offenders.length ? ": " + woM.offenders.slice(0, 3).join(" | ") : ""})`, woM.offenders.length === 0);
+      check(`nothing overflows or is clipped at the 72mm edge (${woM.offenders.length} offenders${woM.offenders.length ? ": " + woM.offenders.slice(0, 3).join(" | ") : ""})`, woM.offenders.length === 0);
       for (const needle of [pockets[0].label, pockets[1].label, patti.label, pancha.label, "9", "42"]) {
         check(`Work Order still shows "${needle}"`, woM.text.includes(needle));
       }
@@ -342,12 +345,16 @@ try {
     const rcM = measure("receipt-measure.html", await buildStandaloneHtml(receipt.raw, { printAsAll: true }));
     check("Receipt measured", !!rcM?.found);
     if (rcM?.found) {
-      check(`container is 76.2mm wide (got ${rcM.containerMm.toFixed(2)}mm)`, Math.abs(rcM.containerMm - 76.2) < 0.2);
-      check(`nothing overflows or is clipped at the 76.2mm edge (${rcM.offenders.length} offenders${rcM.offenders.length ? ": " + rcM.offenders.slice(0, 3).join(" | ") : ""})`, rcM.offenders.length === 0);
+      check(`container is 72mm wide (got ${rcM.containerMm.toFixed(2)}mm)`, Math.abs(rcM.containerMm - 72) < 0.2);
+      check(`nothing overflows or is clipped at the 72mm edge (${rcM.offenders.length} offenders${rcM.offenders.length ? ": " + rcM.offenders.slice(0, 3).join(" | ") : ""})`, rcM.offenders.length === 0);
       check("long customer name is present in full", rcM.text.replace(/\s+/g, " ").includes(LONG_NAME));
       check("large Total amount is present in full", rcM.text.includes("9,999,999.00"));
       check("large Advance amount is present in full", rcM.text.includes("1,234,567.50"));
       check("large Balance amount is present in full", rcM.text.includes("8,765,431.50"));
+      check(
+        `receipt content height (${rcM.totalHeightMm.toFixed(1)}mm) stays comfortably under its own declared 10000mm @page height`,
+        rcM.totalHeightMm < 10000
+      );
     }
 
     console.log("4. Real print-to-PDF with the unmodified print CSS");

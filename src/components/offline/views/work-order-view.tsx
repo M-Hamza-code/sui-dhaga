@@ -138,26 +138,25 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
 
   return (
     <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.workOrder.printButton} wide>
-      {/* Thermal roll (76.2mm): every suit's Work Order is its own
-          full-width block in ONE vertical column, each directly below the
-          previous one. No forced height or page break, so each block is
-          exactly as tall as its content — and the 72.2mm block width is
-          the shell's 76.2mm minus its 2mm side padding, the same on
-          screen and in print, so the preview wraps exactly like the
-          printed slip. */}
+      {/* Thermal roll (72mm printable width): every suit's Work Order is
+          its own full-width block in ONE vertical column, each directly
+          below the previous one. No forced height or page break, so each
+          block is exactly as tall as its content — print:w-full fills
+          the shell's own 72mm print width exactly, the same on screen and
+          in print, so the preview wraps exactly like the printed slip. */}
       {/* Work-Order-only @page override — same reasoning as the online
           work-order/page.tsx's own comment: a generously tall virtual
           page (10000mm) so a multi-suit slip sequence never force-splits
           onto a near-empty second page under the browser's Letter
           default. Receipt's OfflinePrintShell never sees this (route-
           scoped style tag, own full page load). */}
-      <style>{"@media print { @page { size: 76.2mm 10000mm; margin: 0; } }"}</style>
+      <style>{"@media print { @page { size: 72mm 10000mm; margin: 0; } }"}</style>
 
       <div className="space-y-4 print:space-y-[2mm]">
         {orderedSuits.map((suit, index) => (
           <div
             key={suit.position}
-            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
+            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
           >
             <WorkOrderSlip
               order={order}

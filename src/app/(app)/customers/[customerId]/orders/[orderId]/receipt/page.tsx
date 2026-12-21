@@ -80,6 +80,16 @@ export default async function ReceiptPage({
       backLabel={en.print.backToOrder}
       printLabel={en.print.receipt.printButton}
     >
+      {/* Receipt-only @page override — handled independently from Work
+          Order's own (see that route's identical-shape comment): without
+          an explicit size, the browser defaults to Letter (~279mm), which
+          is what makes a continuous-roll thermal printer feed/treat the
+          receipt as sitting on a mostly-blank full-size page. A single
+          receipt is always short, but 10000mm (same generous bound as
+          Work Order) costs nothing and keeps both routes consistent and
+          immune to page-height assumptions. */}
+      <style>{"@media print { @page { size: 72mm 10000mm; margin: 0; } }"}</style>
+
       <div className="text-center">
         {/* ShopSettings is a single optional row (Step 9) — every field
             below is shown only if it actually has a value. Nothing here

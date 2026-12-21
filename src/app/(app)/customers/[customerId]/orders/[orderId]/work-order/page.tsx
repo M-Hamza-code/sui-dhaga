@@ -31,7 +31,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Work Order" };
 
 // Karigar Work Order print preview — Urdu/RTL content (Step 22), printed
-// on the shop's 76.2mm thermal roll: one Work Order per suit, each in a
+// on the shop's thermal roll (72mm printable width): one Work Order per suit, each in a
 // single vertical column directly below the previous one, each exactly
 // as tall as its content (the width is fixed by PrintPreviewShell; the
 // height is left to the printer driver's roll setting). Only THIS page's
@@ -171,20 +171,19 @@ export default async function WorkOrderPage({
           10000mm tall (comfortably any realistic order) prints as one
           continuous page; the printer's own roll/cut handles the actual
           physical length. */}
-      <style>{"@media print { @page { size: 76.2mm 10000mm; margin: 0; } }"}</style>
+      <style>{"@media print { @page { size: 72mm 10000mm; margin: 0; } }"}</style>
 
-      {/* Thermal roll (76.2mm): every suit's Work Order is its own
-          full-width block in ONE vertical column, each directly below the
-          previous one. No forced height or page break, so each block is
-          exactly as tall as its content — and the 72.2mm block width is
-          the shell's 76.2mm minus its 2mm side padding, the same on
-          screen and in print, so the preview wraps exactly like the
-          printed slip. */}
+      {/* Thermal roll (72mm printable width): every suit's Work Order is
+          its own full-width block in ONE vertical column, each directly
+          below the previous one. No forced height or page break, so each
+          block is exactly as tall as its content — w-full fills the
+          shell's own 72mm print width exactly, the same on screen and in
+          print, so the preview wraps exactly like the printed slip. */}
       <div className="space-y-4 print:space-y-[2mm]">
         {orderedSuits.map((suit, index) => (
           <div
             key={suit.position}
-            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
+            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
           >
             <WorkOrderSlip
               order={order}

@@ -43,13 +43,15 @@ export function PrintPreviewShell({
         <PageHeader title={headerTitle} backHref={backHref} backLabel={backLabel} />
       </div>
 
-      {/* Thermal roll (Black Copper BC-86AC, 3-inch / 76.2mm paper): print
-          output is exactly 76.2mm wide, left-aligned, any height. The page
-          height is deliberately NOT set — browsers cannot size a page to
-          its content, so the printer driver's roll/paper-size setting
-          decides where each page ends. The 2mm side padding on the card
-          below keeps text clear of the printer's own unprintable edge. */}
-      <div className={`mx-auto p-6 print:mx-0 print:w-[76.2mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+      {/* Thermal roll (Black Copper BC-86AC, ~79.5mm roll, 72mm printable
+          width): print output is exactly 72mm wide — the printer's own
+          printable zone, not the full roll — left-aligned, any height. No
+          extra side padding here: 72mm is already the safe printable
+          width, so an additional inset would needlessly narrow the
+          content. The page height is deliberately NOT set — browsers
+          cannot size a page to its content, so the printer driver's
+          roll/paper-size setting decides where each page ends. */}
+      <div className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex justify-end print:hidden">
           <PrintButton label={printLabel} />
         </div>
@@ -70,7 +72,7 @@ export function PrintPreviewShell({
             (Step 60), never this card's screen-only width. Receipt
             (wide=false) is entirely untouched, exactly as before. */}
         <div
-          className={`rounded-sm border border-rule bg-card p-8 text-graphite print:rounded-none print:border-0 print:bg-white print:p-0 print:px-[2mm] print:text-black ${
+          className={`rounded-sm border border-rule bg-card p-8 text-graphite print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black ${
             wide ? "mx-auto w-fit print:mx-0 print:w-full" : ""
           }`}
         >
