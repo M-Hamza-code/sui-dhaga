@@ -22,7 +22,7 @@ const { PRINTABLE_DOTS, BYTES_PER_ROW, initialise, feedLines, feedAndCut, raster
   "./src/lib/print/escpos.ts"
 );
 const { rgbaToRaster, trailingBlankRows, trimTrailingBlank } = await import("./src/lib/print/dither.ts");
-const { choosePrinter, isVirtualQueue, listPrinters, resolvePrinterName, parseWindowsPrinterList, parseCupsPrinterList } =
+const { choosePrinter, isVirtualQueue, isDuplicateQueueName, listPrinters, resolvePrinterName, parseWindowsPrinterList, parseCupsPrinterList } =
   await import("./src/lib/print/raw-printer.ts");
 
 let passed = 0;
@@ -286,7 +286,7 @@ console.log("\n13. Parsing real OS output (verbatim samples — this is what enu
   const windowsSample = "Fax\r\nMicrosoft Print to PDF\r\nMicrosoft XPS Document Writer\r\nOneNote (Desktop)\r\nBlack Copper 80 V1.1\r\n";
   const windowsNames = parseWindowsPrinterList(windowsSample);
   check(`Windows output parses to 5 queues (got ${windowsNames.length})`, windowsNames.length === 5);
-  check("CRLF and the trailing blank line are handled", windowsNames[4] === "Black Copper 80 V1.1");
+  check("CRLF and the trailing blank line are handled", windowsNames[4].name === "Black Copper 80 V1.1");
   check(
     `end to end, the Windows sample selects the thermal printer (got "${choosePrinter(windowsNames)}")`,
     choosePrinter(windowsNames) === "Black Copper 80 V1.1",
@@ -296,8 +296,8 @@ console.log("\n13. Parsing real OS output (verbatim samples — this is what enu
   // and the "since <date>" tail that must be stripped.
   const cupsSample = "Black_Copper_80 accepting requests since Sun 21 Dec 2026 07:12:04 PM PKT\nHP_DeskJet accepting requests since Mon 01 Dec 2026 09:00:00 AM PKT\n";
   const cupsNames = parseCupsPrinterList(cupsSample);
-  check(`CUPS output parses to 2 queues (got [${cupsNames.join(", ")}])`, cupsNames.length === 2 && cupsNames[0] === "Black_Copper_80");
-  check("the 'accepting requests since ...' tail is stripped", !cupsNames[0].includes("accepting"));
+  check(`CUPS output parses to 2 queues (got [${cupsNames.map((c) => c.name).join(", ")}])`, cupsNames.length === 2 && cupsNames[0].name === "Black_Copper_80");
+  check("the 'accepting requests since ...' tail is stripped", !cupsNames[0].name.includes("accepting"));
   check(
     `end to end, the CUPS sample selects the thermal printer (got "${choosePrinter(cupsNames)}")`,
     choosePrinter(cupsNames) === "Black_Copper_80",
@@ -311,7 +311,7 @@ console.log("\n13. Parsing real OS output (verbatim samples — this is what enu
 
   const printers = await listPrinters();
   check(`listPrinters() ran against this real machine and returned an array (got ${printers.length} queue(s))`, Array.isArray(printers));
-  check("no entry is blank or untrimmed", printers.every((n) => typeof n === "string" && n.length > 0 && n === n.trim()));
+  check("no entry is blank or untrimmed", printers.every((c) => typeof c.name === "string" && c.name.length > 0 && c.name === c.name.trim()));
   if (printers.length === 0) {
     // Which is the correct state for this Mac — and must give the shop a
     // readable message rather than a spawn error.
@@ -337,6 +337,59 @@ console.log("\n13. Parsing real OS output (verbatim samples — this is what enu
     check("an override containing shell metacharacters is rejected", error.name === "RawPrintError");
   }
   delete process.env.THERMAL_PRINTER_NAME;
+}
+
+console.log("\n14. Duplicate queues after a driver reinstall — the shop's actual situation");
+{
+  check('"Black Copper 80 V1.1 (Copy 1)" is recognised as a duplicate', isDuplicateQueueName("Black Copper 80 V1.1 (Copy 1)"));
+  check('"Black Copper 80 V1.1 (Copy 2)" is recognised as a duplicate', isDuplicateQueueName("Black Copper 80 V1.1 (Copy 2)"));
+  check('"Black Copper 80 V1.1 - Copy" is recognised as a duplicate', isDuplicateQueueName("Black Copper 80 V1.1 - Copy"));
+  check('plain "Black Copper 80 V1.1" is NOT a duplicate', !isDuplicateQueueName("Black Copper 80 V1.1"));
+
+  // Verbatim shape of what the shop's laptop now reports: the original
+  // is a dead orphan on a stale port, and the live device landed on a
+  // "(Copy 2)" queue. Name alone would pick the orphan and print nothing.
+  const afterReinstall = parseWindowsPrinterList(
+    "Microsoft Print to PDF\tPORTPROMPT:\tFalse\r\n" +
+    "Black Copper 80 V1.1\tUSB001\tTrue\r\n" +
+    "Black Copper 80 V1.1 (Copy 1)\tUSB002\tTrue\r\n" +
+    "Black Copper 80 V1.1 (Copy 2)\tUSB003\tFalse\r\n"
+  );
+  check(`parses port and offline flag (got ${afterReinstall.length} queues)`, afterReinstall.length === 4);
+  check("WorkOffline 'True'/'False' parse to booleans", afterReinstall[1].workOffline === true && afterReinstall[3].workOffline === false);
+  check("PortName is captured", afterReinstall[3].portName === "USB003");
+  check(
+    `picks the ONLINE copy over the offline original (got "${choosePrinter(afterReinstall)}")`,
+    choosePrinter(afterReinstall) === "Black Copper 80 V1.1 (Copy 2)",
+  );
+
+  // When all copies look equally healthy, prefer the non-copy original.
+  const allOnline = parseWindowsPrinterList(
+    "Black Copper 80 V1.1 (Copy 2)\tUSB003\tFalse\r\n" +
+    "Black Copper 80 V1.1\tUSB001\tFalse\r\n"
+  );
+  check(
+    `with all copies online, prefers the original (got "${choosePrinter(allOnline)}")`,
+    choosePrinter(allOnline) === "Black Copper 80 V1.1",
+  );
+
+  // A USB port outranks the "not a copy" preference: being wired to the
+  // device matters more than being first-named.
+  const copyOnUsb = parseWindowsPrinterList(
+    "Black Copper 80 V1.1\tPORTPROMPT:\tFalse\r\n" +
+    "Black Copper 80 V1.1 (Copy 1)\tUSB001\tFalse\r\n"
+  );
+  check(
+    `prefers the USB-attached copy over a non-USB original (got "${choosePrinter(copyOnUsb)}")`,
+    choosePrinter(copyOnUsb) === "Black Copper 80 V1.1 (Copy 1)",
+  );
+
+  // Everything offline is still better than refusing to print.
+  const allOffline = parseWindowsPrinterList("Black Copper 80 V1.1\tUSB001\tTrue\r\n");
+  check(`an all-offline machine still resolves a printer (got "${choosePrinter(allOffline)}")`, choosePrinter(allOffline) === "Black Copper 80 V1.1");
+
+  // Plain name strings must still work (CUPS path, and the old shape).
+  check("plain string input is still accepted", choosePrinter(["Fax", "Black Copper 80 V1.1"]) === "Black Copper 80 V1.1");
 }
 
 console.log(`\n${failed === 0 ? "All checks passed." : `${failed} CHECK(S) FAILED.`} (${passed} passed, ${failed} failed)`);

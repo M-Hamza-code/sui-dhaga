@@ -246,38 +246,93 @@ export function isVirtualQueue(name: string): boolean {
 }
 
 /**
+ * A duplicate queue Windows created rather than reusing the existing
+ * one — "Black Copper 80 V1.1 (Copy 1)", "... (Copy 2)" and so on.
+ *
+ * These appear when a driver is reinstalled, or the printer is plugged
+ * into a different USB port, without the old queue being removed. Only
+ * one of the set is bound to the live port; the rest are orphans that
+ * accept a job and never print it. They are not excluded outright —
+ * sometimes the *copy* is the live one and the original is the orphan —
+ * but a non-copy is preferred, and the port/offline signals below
+ * outrank the name entirely.
+ */
+export function isDuplicateQueueName(name: string): boolean {
+  return /\(\s*copy\s*\d*\s*\)|\s-\s*copy\b|\(\d+\)\s*$/i.test(name);
+}
+
+/** What the OS can tell us about one queue. Name alone on CUPS; Windows adds the port and offline flag, which is what makes a live queue distinguishable from an orphaned duplicate. */
+export interface PrinterCandidate {
+  name: string;
+  /** Windows: "USB001", "PORTPROMPT:", "SHRFAX:" etc. A real USB thermal printer is on a USB* port. */
+  portName?: string;
+  /** Windows: true when the spooler has marked the queue offline — the usual state of an orphaned duplicate whose device is gone. */
+  workOffline?: boolean;
+}
+
+function asCandidate(entry: string | PrinterCandidate): PrinterCandidate {
+  return typeof entry === "string" ? { name: entry.trim() } : { ...entry, name: entry.name.trim() };
+}
+
+/** Higher is better. Port and online state outrank the name, because they describe whether the queue can actually print. */
+function scoreCandidate(candidate: PrinterCandidate): number {
+  let score = 0;
+  // A live USB port is the strongest evidence this queue is the one
+  // actually wired to the printer.
+  if (candidate.portName && /^usb/i.test(candidate.portName)) score += 8;
+  // An offline queue is almost always an orphan left behind by a
+  // reinstall. Heavily penalised rather than excluded, so a machine
+  // where everything reports offline still prints somewhere.
+  if (candidate.workOffline === true) score -= 6;
+  // Prefer the original over "(Copy 2)" when nothing else separates them.
+  if (!isDuplicateQueueName(candidate.name)) score += 2;
+  return score;
+}
+
+/**
  * Pick the thermal printer out of the machine's queues.
  *
  * Pure and exported so the selection rules can be tested without a
  * printer attached — see test-upgrade-escpos-encoder.mjs.
  *
+ * Accepts either plain names or candidates carrying the port/offline
+ * metadata Windows provides. With metadata it can tell the live queue
+ * from the duplicates a driver reinstall leaves behind; without it, it
+ * falls back to matching on the name alone.
+ *
  * Deliberately refuses to guess when it genuinely cannot tell: with two
- * unrecognised physical printers and no name hint, picking one at random
- * means a Work Order silently goes to the wrong device. An error naming
- * what it found is more useful than a coin flip.
+ * unrecognised physical printers and no signal to separate them, picking
+ * one at random means a Work Order silently goes to the wrong device. An
+ * error naming what it found is more useful than a coin flip.
  */
-export function choosePrinter(available: string[]): string {
-  const real = available.map((n) => n.trim()).filter((n) => n.length > 0 && !isVirtualQueue(n));
+export function choosePrinter(available: Array<string | PrinterCandidate>): string {
+  const real = available.map(asCandidate).filter((c) => c.name.length > 0 && !isVirtualQueue(c.name));
 
   if (real.length === 0) {
     throw new RawPrintError(
       available.length === 0
         ? "No printers are installed on this machine."
-        : `No physical printer found. Only virtual queues are installed: ${available.join(", ")}.`,
+        : `No physical printer found. Only virtual queues are installed: ${available.map((e) => asCandidate(e).name).join(", ")}.`,
     );
   }
 
+  // Name patterns are tried most-specific first; within whichever
+  // pattern matches, the port/offline signals decide between the
+  // duplicates. `sort` is on a copy of the matches, so enumeration order
+  // never silently decides the winner.
   for (const pattern of THERMAL_NAME_PATTERNS) {
-    const match = real.find((name) => pattern.test(name));
-    if (match) return match;
+    const matches = real.filter((c) => pattern.test(c.name));
+    if (matches.length > 0) {
+      return [...matches].sort((a, b) => scoreCandidate(b) - scoreCandidate(a))[0].name;
+    }
   }
 
   // Nothing matched by name, but if there is exactly one real printer
   // there is nothing to confuse it with.
-  if (real.length === 1) return real[0];
+  if (real.length === 1) return real[0].name;
 
   throw new RawPrintError(
-    `Could not tell which printer is the thermal one. Set THERMAL_PRINTER_NAME in .env to one of: ${real.join(", ")}.`,
+    `Could not tell which printer is the thermal one. Set THERMAL_PRINTER_NAME in .env to one of: ${real.map((c) => c.name).join(", ")}.`,
   );
 }
 
@@ -300,15 +355,28 @@ function capture(command: string, args: string[]): Promise<string> {
 }
 
 /**
- * Parse `Get-CimInstance Win32_Printer | ForEach-Object { $_.Name }`
- * output — one queue name per line, CRLF-terminated. Pure, so the
- * parsing is testable without Windows.
+ * Parse the tab-delimited `Name<TAB>PortName<TAB>WorkOffline` lines the
+ * Windows enumeration emits. Pure, so the parsing is testable without
+ * Windows.
+ *
+ * A bare name with no tabs is still accepted — the enumeration command
+ * has changed once already, and a parser that returns nothing when it
+ * meets the old shape would take thermal printing down silently.
  */
-export function parseWindowsPrinterList(stdout: string): string[] {
+export function parseWindowsPrinterList(stdout: string): PrinterCandidate[] {
   return stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((line) => {
+      const [name, portName, workOffline] = line.split("\t");
+      return {
+        name: name.trim(),
+        ...(portName?.trim() ? { portName: portName.trim() } : {}),
+        ...(workOffline?.trim() ? { workOffline: /^true$/i.test(workOffline.trim()) } : {}),
+      };
+    })
+    .filter((candidate) => candidate.name.length > 0);
 }
 
 /**
@@ -321,27 +389,32 @@ export function parseWindowsPrinterList(stdout: string): string[] {
  * here so the caller produces "no printers are installed" rather than
  * "lpstat exited with code 1".
  */
-export function parseCupsPrinterList(stdout: string): string[] {
+export function parseCupsPrinterList(stdout: string): PrinterCandidate[] {
   return stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !/^lpstat:/i.test(line) && !/no destinations/i.test(line))
-    .map((line) => line.split(/\s+/)[0])
-    .filter(Boolean);
+    .map((line) => ({ name: line.split(/\s+/)[0] }))
+    .filter((candidate) => candidate.name.length > 0);
 }
 
 /** Every print queue installed on this machine, in the OS's own order. Empty when none are installed — never an error for that case. */
-export async function listPrinters(): Promise<string[]> {
+export async function listPrinters(): Promise<PrinterCandidate[]> {
   if (process.platform === "win32") {
     // Win32_Printer via CIM rather than Get-Printer: the PrintManagement
     // module that provides Get-Printer is not present on every Windows
     // edition, and this class has been available since long before any
     // machine this app will run on.
+    //
+    // PortName and WorkOffline come along because a machine that has had
+    // its printer driver reinstalled typically carries several queues of
+    // the same name ("... (Copy 1)", "(Copy 2)"), only one of which is
+    // bound to the live USB port. The name alone cannot tell them apart.
     const out = await capture("powershell.exe", [
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      "Get-CimInstance -ClassName Win32_Printer | ForEach-Object { $_.Name }",
+      'Get-CimInstance -ClassName Win32_Printer | ForEach-Object { "$($_.Name)`t$($_.PortName)`t$($_.WorkOffline)" }',
     ]);
     return parseWindowsPrinterList(out);
   }
