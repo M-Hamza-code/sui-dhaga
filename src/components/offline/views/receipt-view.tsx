@@ -78,11 +78,6 @@ export function ReceiptView({ customerId, orderId }: { customerId: string; order
 
   return (
     <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.receipt.printButton}>
-      {/* Receipt-only @page override — same reasoning, `id` hook for
-          PrintButton's `fitPageToContent()`, and 2000mm defensive-only
-          fallback as the online receipt/page.tsx's own comment. */}
-      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
-
       <div className="text-center">
         <p className="text-xl font-semibold text-ink print:text-black">{shopSettings?.name || en.app.name}</p>
         {shopSettings?.tagline && <p className="text-xs text-graphite/60 print:text-black">{shopSettings.tagline}</p>}

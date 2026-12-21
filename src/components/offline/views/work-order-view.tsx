@@ -138,24 +138,12 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
 
   return (
     <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.workOrder.printButton} wide>
-      {/* Thermal roll (72mm printable width): every suit's Work Order is
-          its own full-width block in ONE vertical column, each directly
-          below the previous one. No forced height or page break, so each
-          block is exactly as tall as its content — print:w-full fills
-          the shell's own 72mm print width exactly, the same on screen and
-          in print, so the preview wraps exactly like the printed slip. */}
-      {/* Work-Order-only @page override — same reasoning, `id` hook for
-          PrintButton's `fitPageToContent()`, and 2000mm defensive-only
-          fallback as the online work-order/page.tsx's own comment.
-          Receipt's OfflinePrintShell never sees this (route-scoped style
-          tag, own full page load). */}
-      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
-
-      <div className="space-y-4 print:space-y-[2mm]">
+      {/* One slip per printed page, same as the online work-order/page.tsx. */}
+      <div className="space-y-4 print:space-y-0">
         {orderedSuits.map((suit, index) => (
           <div
             key={suit.position}
-            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
+            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
           >
             <WorkOrderSlip
               order={order}

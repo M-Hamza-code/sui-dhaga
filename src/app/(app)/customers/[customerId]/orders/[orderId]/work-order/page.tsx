@@ -158,35 +158,15 @@ export default async function WorkOrderPage({
       printLabel={en.print.workOrder.printButton}
       wide
     >
-      {/* Work-Order-only @page override — same cascade-by-property
-          pattern this route used for its old A4-landscape size (Receipt
-          never sees this; see PrintPreviewShell's own shared rule). This
-          `id` is a hook: PrintButton's `fitPageToContent()` rewrites this
-          exact rule's height to the real rendered content height (plus a
-          small tear-off allowance) on `beforeprint`, every time — the
-          literal numeric height declared here becomes the actual physical
-          page length sent to the print pipeline/driver, so a large fixed
-          value (this route's own earlier fix) produces a very long blank-
-          paper feed on a real continuous-roll printer; `auto` was
-          verified to silently fall back to a plain Letter page instead of
-          sizing to content. The 2000mm here is a defensive fallback only
-          — comfortably larger than any realistic order, so no forced
-          page split can occur before the JS correction runs on an actual
-          print (which always happens first; see PrintButton's comment for
-          why). */}
-      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
-
-      {/* Thermal roll (72mm printable width): every suit's Work Order is
-          its own full-width block in ONE vertical column, each directly
-          below the previous one. No forced height or page break, so each
-          block is exactly as tall as its content — w-full fills the
-          shell's own 72mm print width exactly, the same on screen and in
-          print, so the preview wraps exactly like the printed slip. */}
-      <div className="space-y-4 print:space-y-[2mm]">
+      {/* Thermal roll (72mm printable width): one full-width slip per
+          suit, each as tall as its content. Every slip but the last ends
+          its printed page, so the driver's "Paper Cutting: After one page"
+          cuts after each suit — and never after a trailing blank page. */}
+      <div className="space-y-4 print:space-y-0">
         {orderedSuits.map((suit, index) => (
           <div
             key={suit.position}
-            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
+            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
           >
             <WorkOrderSlip
               order={order}

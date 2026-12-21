@@ -29,6 +29,7 @@ export function OfflinePrintShell({
 }) {
   return (
     <main className="min-h-screen bg-paper print:min-h-0 print:bg-white">
+      {/* Margin only, never a size — see print-preview-shell.tsx. */}
       <style>{"@media print { @page { margin: 0; } }"}</style>
 
       <div className="border-b border-rule/70 bg-card/50 px-6 py-2.5 print:hidden">
@@ -40,9 +41,9 @@ export function OfflinePrintShell({
         </ShellLink>
       </div>
 
-      {/* Thermal roll, 72mm printable width, any height — same rules,
-          `data-print-root` hook, and reasoning as print-preview-shell.tsx. */}
-      <div data-print-root className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+      {/* Thermal roll, 72mm printable width, any height — same rules and
+          reasoning as print-preview-shell.tsx. */}
+      <div className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex justify-end print:hidden">
           <PrintButton label={printLabel} />
         </div>

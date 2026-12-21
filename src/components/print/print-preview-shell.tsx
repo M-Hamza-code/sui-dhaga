@@ -31,12 +31,14 @@ export function PrintPreviewShell({
 }) {
   return (
     <main className="min-h-screen bg-paper print:min-h-0 print:bg-white">
-      {/* Real page margins for the printed sheet — Tailwind has no @page
-          utility, so this one rule is plain CSS rather than a new global
-          stylesheet. Work Order (Step 23) overrides both size and margin
-          for its own route via its own separate <style> tag — @page
-          rules cascade by property, and since each route is its own full
-          page load, that override can never reach the Receipt page. */}
+      {/* Margin only — deliberately NO @page size. The thermal driver's
+          roll paper (BC-86AC: 80(72) x 3276mm) must define the page: when
+          a CSS page size differs from the selected paper, Chrome scales and
+          centers the page on that paper, so the printer feeds a long blank
+          run before the content. With no size, content starts at the top
+          and the driver skips the trailing blank ("Blank space at page's
+          end: Do not print") before cutting. Chrome's "Margins: Default"
+          uses this CSS margin, so no manual margin setting is needed. */}
       <style>{"@media print { @page { margin: 0; } }"}</style>
 
       <div className="print:hidden">
@@ -48,12 +50,8 @@ export function PrintPreviewShell({
           printable zone, not the full roll — left-aligned, any height. No
           extra side padding here: 72mm is already the safe printable
           width, so an additional inset would needlessly narrow the
-          content. `data-print-root` marks this as the element
-          PrintButton's `fitPageToContent()` measures on `beforeprint` to
-          size the physical page to the actual content height (see that
-          file's own comment) — the page height is never a fixed CSS
-          value here. */}
-      <div data-print-root className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+          content. */}
+      <div className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex justify-end print:hidden">
           <PrintButton label={printLabel} />
         </div>

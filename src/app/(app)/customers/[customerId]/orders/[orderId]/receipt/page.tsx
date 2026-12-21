@@ -80,15 +80,6 @@ export default async function ReceiptPage({
       backLabel={en.print.backToOrder}
       printLabel={en.print.receipt.printButton}
     >
-      {/* Receipt-only @page override — handled independently from Work
-          Order's own (see that route's identical-shape `id`/fallback
-          comment). PrintButton's `fitPageToContent()` rewrites this exact
-          rule's height to the real rendered content height (plus a small
-          tear-off allowance) on `beforeprint`, every time; the 2000mm
-          here is a defensive-only fallback, never the actual printed
-          page length. */}
-      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
-
       <div className="text-center">
         {/* ShopSettings is a single optional row (Step 9) — every field
             below is shown only if it actually has a value. Nothing here
