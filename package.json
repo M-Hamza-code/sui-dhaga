@@ -14,7 +14,8 @@
     "test:db:setup": "node scripts/setup-test-db.mjs",
     "test:db:reset": "node scripts/reset-test-db.mjs",
     "test:server": "node scripts/test-server.mjs",
-    "test:run": "node scripts/run-tests.mjs"
+    "test:run": "node scripts/run-tests.mjs",
+    "print-bridge": "tsx scripts/print-bridge.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

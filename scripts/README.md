@@ -106,3 +106,69 @@ database, which here is real customer data.
 
 Backups (last 10) go to `backups/`, logs (last 20 deploys) to `logs/`.
 Both are gitignored; backups contain real customer data.
+
+## print-bridge.mjs — thermal printing from a hosted app
+
+The app is hosted at stichhub.co; the BC-86AC is plugged into the shop's
+laptop. **A server cannot reach a USB printer on someone else's machine**
+— asking it to is what produces "No printers are installed on this
+machine", because on the server that is true.
+
+So the bytes are sent to the counter machine instead. Run this **on the
+shop's laptop**, from the project folder:
+
+```bash
+npm run print-bridge
+```
+
+Leave it running. The browser rasterises each Work Order slip to a
+576-dot bitmap locally and posts it to `http://127.0.0.1:9123/print`;
+the bridge encodes the ESC/POS job and hands it to the Windows spooler
+as RAW. The same `escpos.ts` and `raw-printer.ts` the server route uses
+are reused unchanged — only the transport moved.
+
+Check it is healthy at any time:
+
+```bash
+curl http://127.0.0.1:9123/health
+```
+
+That reports the printer it will use and every queue it can see — which
+is the fastest way to tell "bridge not started" apart from "bridge
+started but pointing at the wrong queue".
+
+### Configuration
+
+| Variable | Default |
+| --- | --- |
+| `PRINT_BRIDGE_PORT` | `9123` |
+| `PRINT_BRIDGE_ORIGINS` | `https://stichhub.co,http://localhost:3000` |
+
+Only the listed origins may print — a bridge that accepted any origin
+would let any website the shop happens to open drive the printer. The
+listener is bound to `127.0.0.1`, never the network.
+
+To point the app at a different port without rebuilding, in the
+browser console on the shop laptop:
+
+```js
+localStorage.setItem("suiDhaga.printBridge", "http://127.0.0.1:9999")
+```
+
+### Starting it automatically at login (Windows)
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute 'cmd.exe' `
+             -Argument '/c npm run print-bridge' -WorkingDirectory 'C:\path\to\sui-dhaga'
+$trigger = New-ScheduledTaskTrigger -AtLogOn
+Register-ScheduledTask -TaskName 'SuiDhagaPrintBridge' -Action $action `
+    -Trigger $trigger -RunLevel Highest -Force
+```
+
+### Why the browser is allowed to call localhost
+
+Chrome treats `127.0.0.1` as a potentially-trustworthy origin, so an
+`https://` page may call it without mixed-content blocking. Two things
+still have to be answered correctly and both are: ordinary CORS, and
+Private Network Access (Chrome requires a public → private request to be
+granted explicitly, via `Access-Control-Allow-Private-Network`).
