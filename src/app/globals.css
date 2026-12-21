@@ -6,3 +6,51 @@
    (as --font-sans / --font-naskh / --font-nastaliq CSS variables) and
    consumed through tailwind.config.ts's fontFamily tokens — nothing to
    declare here. */
+
+/* ---------------------------------------------------------------------
+   Print rules that apply to every route.
+
+   Route-specific print layout stays where it belongs — as `print:`
+   utilities on the components themselves, and the one `@page` rule in
+   components/print/printable-frame.tsx (deliberately injected per print
+   route, since `@page` cannot be scoped by selector and declaring it here
+   would strip the margins off every other page's print output too).
+
+   What lives here is only what is correct for ANY printed page, and what
+   genuinely could not be expressed as a utility class.
+   --------------------------------------------------------------------- */
+@media print {
+  /* Chrome drops every background colour and image when its own
+     "Background graphics" checkbox is off — which is the default, and
+     which the shop has no reason to think about. On the Karigar Work
+     Order that silently erased parts of what the preview showed. This
+     tells the browser to honour the document's own colours regardless of
+     that setting, so what the preview shows is what the head burns.
+
+     Applied to `*` rather than `html`: `print-color-adjust` does not
+     inherit reliably across every engine for background painting, and a
+     print stylesheet has no performance budget worth protecting. */
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* A thermal head has no grey: every dot is burned or blank. Chrome's
+     default halftone turns a mid-tone photo into near-white speckle at
+     203dpi, which is why the design photos could come off the roll
+     illegible or effectively blank while looking fine on screen.
+     Flattening them to high-contrast monochrome keeps the *shape* of the
+     pocket/collar readable, which is the only thing the Karigar needs
+     from these tiles.
+
+     Applied via an explicit class, not to every `img`, so it only ever
+     touches the design photos it was measured against. If the roll comes
+     out too dark or too washed out, this single contrast value is the one
+     dial to turn. Screen rendering is completely unaffected — this whole
+     block is print-only. */
+  .print-photo {
+    filter: grayscale(1) contrast(1.65);
+  }
+}

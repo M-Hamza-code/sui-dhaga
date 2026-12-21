@@ -13,7 +13,10 @@ export function WorkOrderStyleBox({ label, imageSrc }: { label: string; imageSrc
       <div className="flex h-[76px] w-[76px] flex-none items-center justify-center overflow-hidden border-[1.5px] border-graphite print:border-black">
         {imageSrc && (
           // eslint-disable-next-line @next/next/no-img-element -- fixed local /public asset, print output, not a remote/optimizable image
-          <img src={imageSrc} alt="" className="h-full w-full object-cover" />
+          // `print-photo` (globals.css, print media only) flattens the
+          // photo to high-contrast monochrome so it survives the thermal
+          // head's 1-bit dithering — on screen this class does nothing.
+          <img src={imageSrc} alt="" className="print-photo h-full w-full object-cover" />
         )}
       </div>
       <div className="w-full break-words font-nastaliq text-[13px] leading-snug text-graphite print:text-black">{label}</div>

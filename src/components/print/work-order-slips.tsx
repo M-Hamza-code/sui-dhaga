@@ -1,0 +1,135 @@
+import type { MeasurementMode, MeasurementSnapshot } from "@prisma/client";
+import type { CoatGarmentSelectionLike } from "@/lib/coat-garment-selection";
+import type { WorkOrderStyleBoxData } from "@/lib/work-order-print-content";
+import { MeasurementSnapshotPrintGrid } from "@/components/print/measurement-snapshot-print-grid";
+import { WorkOrderStyleBox } from "@/components/print/work-order-style-box";
+import { en } from "@/lib/locale";
+import { WORK_ORDER_UR, suitOfTotalUr } from "@/lib/work-order-style-labels";
+import { SLIP_RASTER_ATTR } from "@/lib/print/slip-marker";
+
+// The printed Karigar Work Order slip itself — one shared implementation
+// for both the online route (Prisma-sourced) and the offline view
+// (Dexie-sourced), which each previously carried a verbatim copy of this
+// exact markup. See work-order-print-content.ts's header for why the copy
+// was removed; this file is the presentation half of that same split.
+//
+// No directive: imported by a Server Component (the online route) and a
+// Client Component (the offline view) alike, the same way
+// MeasurementSnapshotPrintGrid and WorkOrderStyleBox already are.
+//
+// Thermal roll (Black Copper BC-86AC, ~79.5mm roll, 72mm printable
+// width): one full-width slip per suit, stacked in a single vertical
+// column, each exactly as tall as its content (the width is fixed by the
+// surrounding printable frame; the height is left to the driver's roll
+// setting). No money anywhere on this sheet, by design — never was.
+
+/** One suit's printable content, already resolved by the caller (snapshot inherited-or-overridden, style boxes built by buildWorkOrderStyleBoxes). */
+export interface WorkOrderSlipData {
+  /** React key — the suit's structural `position`, which may skip numbers once unordered suits are filtered out. */
+  key: string | number;
+  /** The big number at the top of the slip, already formatted. The offline view passes its own "not yet synced" fallback here rather than a guessed number. */
+  orderNumberText: string;
+  /**
+   * The suit's effective measurement snapshot. Typed as Prisma's model
+   * because MeasurementSnapshotPrintGrid is; the offline caller passes a
+   * Dexie-sourced LocalMeasurementSnapshot through the one documented
+   * cast at its own call site (the field names are identical — the
+   * mismatch is Decimal-vs-string only, never a shape difference; see
+   * order-edit-resolution.ts's "asSnapshotRecord" comment for why this is
+   * already this codebase's established pattern).
+   */
+  snapshot: MeasurementSnapshot | null;
+  measurementMode: MeasurementMode;
+  coatGarmentSelection: CoatGarmentSelectionLike;
+  styleBoxes: WorkOrderStyleBoxData[];
+}
+
+export function WorkOrderSlips({
+  slips,
+  deliveryDateText,
+}: {
+  slips: WorkOrderSlipData[];
+  deliveryDateText: string;
+}) {
+  return (
+    // Every slip but the last ends its printed page, so the driver's
+    // "Paper Cutting: After one page" cuts after each suit — and never
+    // after a trailing blank page.
+    <div className="space-y-4 print:space-y-0">
+      {slips.map((slip, index) => (
+        <div
+          key={slip.key}
+          // Marks this element for the ESC/POS path (slip-raster.ts),
+          // which rasterises these exact rendered nodes to 576-dot
+          // bitmaps. Inert for the browser-print path.
+          {...{ [SLIP_RASTER_ATTR]: "" }}
+          className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
+        >
+          <WorkOrderSlip
+            slip={slip}
+            displayPosition={index + 1}
+            totalSuits={slips.length}
+            deliveryDateText={deliveryDateText}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function WorkOrderSlip({
+  slip,
+  displayPosition,
+  totalSuits,
+  deliveryDateText,
+}: {
+  slip: WorkOrderSlipData;
+  /** 1-based position within the PRINTED (ordered-only) suits, for the "Suit X of Y" label — never the suit's structural position, which may skip numbers. */
+  displayPosition: number;
+  totalSuits: number;
+  deliveryDateText: string;
+}) {
+  return (
+    <div dir="rtl" className="flex flex-col p-4 print:p-3">
+      {/* Order number huge at the top (design brief §7a) — this is how a
+          bundle gets found in a pile of two hundred. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 border-b-2 border-graphite pb-2 print:border-black">
+        <div>
+          <div dir="ltr" className="break-words text-5xl font-bold leading-none tabular-nums text-graphite print:text-black">
+            {slip.orderNumberText}
+          </div>
+          <div className="mt-1 font-nastaliq text-sm text-graphite print:text-black">{suitOfTotalUr(displayPosition, totalSuits)}</div>
+        </div>
+        <div className="font-nastaliq text-lg leading-relaxed text-graphite print:text-black">{en.app.nameUrdu}</div>
+      </div>
+
+      <div className="mt-3">
+        <MeasurementSnapshotPrintGrid
+          snapshot={slip.snapshot}
+          mode={slip.measurementMode}
+          coatGarmentSelection={slip.coatGarmentSelection}
+        />
+      </div>
+
+      {slip.styleBoxes.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-graphite pt-3 print:border-black">
+          {slip.styleBoxes.map((box, index) => (
+            <WorkOrderStyleBox key={index} label={box.label} imageSrc={box.imageSrc} />
+          ))}
+        </div>
+      )}
+
+      {/* Spacer — the slip is exactly as tall as its content (no fixed
+          sheet height), so this only guarantees a minimum gap above the
+          delivery-date footer. */}
+      <div className="min-h-3 flex-1" />
+
+      <div className="flex flex-wrap items-end justify-between gap-x-2 border-t-2 border-graphite pt-2 print:border-black">
+        <span className="font-nastaliq text-base text-graphite print:text-black">{WORK_ORDER_UR.deliveryDateLabel}</span>
+        <span dir="ltr" style={{ unicodeBidi: "isolate" }} className="text-3xl font-bold tabular-nums text-graphite print:text-black">
+          {deliveryDateText}
+        </span>
+      </div>
+    </div>
+  );
+}

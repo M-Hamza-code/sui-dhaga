@@ -61,11 +61,18 @@ const PORT = 3096;
 const BASE = `http://localhost:${PORT}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "thermal-print-"));
 
+// Windows paths first (the shop's own machine, where this test was
+// written), then macOS — the layout/page-count measurement is
+// platform-independent, so the test should not silently skip its only
+// real assertions just because it is being run from a Mac.
 const CHROME = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ].find((p) => fs.existsSync(p));
 
 function killProcessTree(pid) {
