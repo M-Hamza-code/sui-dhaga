@@ -96,6 +96,7 @@ document.fonts.ready.then(() => setTimeout(() => {
     const rr = root.getBoundingClientRect();
     out.containerMm = mm(rr.width);
     out.containerLeftMm = mm(rr.left);
+    out.totalHeightMm = mm(rr.height);
     out.offenders = [];
     for (const el of root.querySelectorAll("*")) {
       const r = el.getBoundingClientRect();
@@ -109,6 +110,24 @@ document.fonts.ready.then(() => setTimeout(() => {
       const r = el.getBoundingClientRect();
       return { leftMm: mm(r.left), widthMm: mm(r.width), top: r.top, bottom: r.bottom, heightMm: mm(r.height) };
     });
+    // Measurement groups (Kameez/Shalwar or Prince Coat/Waistcoat) inside
+    // the FIRST slip — their own left edges, to confirm they sit
+    // side-by-side (two distinct columns), not stacked (one column).
+    const firstSlip = root.querySelector('[class*="w-[72.2mm]"]');
+    out.measurementGroupLefts = firstSlip
+      ? [...firstSlip.querySelectorAll("h4")].map((h4) => mm(h4.getBoundingClientRect().left))
+      : [];
+    // Style-image boxes (76px square) inside the first slip — grouped by
+    // rounded top position, to see how many land in the same horizontal
+    // row (requirement: boxes that fit stay side-by-side, same markup as
+    // before, no component-level redesign).
+    const boxes = firstSlip ? [...firstSlip.querySelectorAll('[class*="h-\\\\[76px\\\\]"]')] : [];
+    const rows = new Map();
+    for (const b of boxes) {
+      const top = Math.round(b.getBoundingClientRect().top / 4) * 4;
+      rows.set(top, (rows.get(top) || 0) + 1);
+    }
+    out.styleBoxRowCounts = [...rows.values()];
     out.text = root.innerText;
   }
   const pre = document.createElement("pre");
@@ -187,6 +206,19 @@ try {
     )
   );
   createdPocketOptionIds.push(...pockets.map((p) => p.id));
+  // Patti/Pancha are order-level only (every suit's slip shows the same
+  // box) — included so every slip's style-box row has enough boxes to
+  // actually wrap onto more than one row, the real layout this is
+  // regression-testing (requirement: a wrapped box, e.g. a trailing
+  // "Sada Pancha", must never strand itself alone on a near-empty second
+  // printed page).
+  const patti = await prisma.designOption.create({
+    data: { category: "PATTI", code: `TEST_PATTI_THERMAL_${suffix}`, label: `Thermal Test Patti ${suffix}`, sortOrder: 100, isActive: true },
+  });
+  const pancha = await prisma.designOption.create({
+    data: { category: "PANCHA", code: `TEST_PANCHA_THERMAL_${suffix}`, label: `Sada Pancha ${suffix}`, sortOrder: 100, isActive: true },
+  });
+  createdPocketOptionIds.push(patti.id, pancha.id);
 
   const kameezSnapshot = await prisma.measurementSnapshot.create({
     data: {
@@ -222,6 +254,8 @@ try {
       cuffType: "NOK_DAR",
       gheraType: "SEEDHA",
       pocketOptionId: pockets[0].id,
+      pattiOptionId: patti.id,
+      panchaOptionId: pancha.id,
       defaultMeasurementSnapshotId: kameezSnapshot.id,
       totalAmount: "9999999.00",
       advanceAmount: "1234567.50",
@@ -266,8 +300,10 @@ try {
     check(`${name}: no A4 / landscape page size anywhere`, !/size:\s*A4|landscape/.test(dom));
     check(`${name}: no fixed-height aspect-ratio box`, !dom.includes("aspect-["));
   }
-  check("Work Order: no two-column sheet grid", !woDom.includes("grid-cols-2"));
+  check("Work Order: measurement groups print side-by-side (grid-cols-2), not stacked", woDom.includes("grid-cols-2"));
+  check("Work Order: no fixed-ratio two-per-A4-sheet box left over", !woDom.includes("aspect-[297"));
   check("Work Order: no forced page break between slips", !woDom.includes("break-after-page"));
+  check("Work Order: explicit 76.2mm page size with a generous height (no default-Letter page splitting)", /@page\s*\{\s*size:\s*76\.2mm\s+10000mm;\s*margin:\s*0;?\s*\}/.test(woDom));
 
   if (CHROME) {
     console.log("2. Work Order layout (print CSS laid out in Chrome)");
@@ -285,9 +321,21 @@ try {
       const heights = new Set(woM.slips.map((s) => Math.round(s.heightMm)));
       check("slip heights follow content (not all identical fixed-height boxes)", heights.size > 1);
       check(`nothing overflows or is clipped at the 76.2mm edge (${woM.offenders.length} offenders${woM.offenders.length ? ": " + woM.offenders.slice(0, 3).join(" | ") : ""})`, woM.offenders.length === 0);
-      for (const needle of [pockets[0].label, pockets[1].label, "9", "42"]) {
+      for (const needle of [pockets[0].label, pockets[1].label, patti.label, pancha.label, "9", "42"]) {
         check(`Work Order still shows "${needle}"`, woM.text.includes(needle));
       }
+      check(
+        `measurement groups (Kameez/Shalwar) sit in 2 distinct columns, side-by-side (left edges: ${woM.measurementGroupLefts.map((n) => n.toFixed(1)).join(", ")}mm)`,
+        new Set(woM.measurementGroupLefts.map((n) => Math.round(n))).size === 2
+      );
+      check(
+        `style-image boxes pack side-by-side per row, not one-per-row (row counts: ${woM.styleBoxRowCounts.join(", ")})`,
+        woM.styleBoxRowCounts.length > 0 && woM.styleBoxRowCounts.some((n) => n > 1)
+      );
+      check(
+        `total content height (${woM.totalHeightMm.toFixed(1)}mm) stays under the declared 10000mm @page height — so this 4-suit order cannot force a page split`,
+        woM.totalHeightMm < 10000
+      );
     }
 
     console.log("3. Receipt layout (print CSS laid out in Chrome)");
@@ -303,6 +351,18 @@ try {
     }
 
     console.log("4. Real print-to-PDF with the unmodified print CSS");
+    // Page COUNT isn't asserted from the PDF bytes here — Chrome's own PDF
+    // object structure doesn't expose a reliable dependency-free way to
+    // count pages from raw output, and pulling in a PDF-parsing library
+    // just for this would widen this change's footprint well beyond the
+    // Work Order/Receipt print CSS it's scoped to. The decisive, provable
+    // guarantee is already established just above: Chromium's print
+    // pagination is strictly content-height-vs-@page-height, and
+    // `totalHeightMm` (the actual rendered content) is already checked
+    // against the explicit 10000mm @page height — content shorter than the
+    // page cannot be paginated, which is what actually prevents a stray
+    // near-empty second page. These real PDFs are produced only so the
+    // output can be opened and eyeballed directly.
     for (const [name, page] of [["work-order", workOrder], ["receipt", receipt]]) {
       const pdf = printToPdf(`${name}-print.html`, await buildStandaloneHtml(page.raw, { printAsAll: false }));
       check(`${name}: Chrome produced a PDF`, !!pdf && fs.statSync(pdf).size > 1000);

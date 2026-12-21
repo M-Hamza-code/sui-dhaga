@@ -158,6 +158,21 @@ export default async function WorkOrderPage({
       printLabel={en.print.workOrder.printButton}
       wide
     >
+      {/* Work-Order-only @page override — same cascade-by-property
+          pattern this route used for its old A4-landscape size (Receipt
+          never sees this; see PrintPreviewShell's own shared rule). A
+          real thermal roll has no fixed page length, but a browser's
+          @page sizing engine still needs ONE number to lay pages out
+          against, and `auto` isn't reliably honored — so this declares a
+          generously tall virtual page (10000mm) instead of leaving size
+          unset, which defaults to Letter (~279mm) and was forcing a tall
+          multi-suit slip sequence to split, stranding its tail (e.g. a
+          lone Pancha box) on a near-empty second page. Content under
+          10000mm tall (comfortably any realistic order) prints as one
+          continuous page; the printer's own roll/cut handles the actual
+          physical length. */}
+      <style>{"@media print { @page { size: 76.2mm 10000mm; margin: 0; } }"}</style>
+
       {/* Thermal roll (76.2mm): every suit's Work Order is its own
           full-width block in ONE vertical column, each directly below the
           previous one. No forced height or page break, so each block is
