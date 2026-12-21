@@ -65,35 +65,44 @@ resolves to exactly `sui_dhaga_test`. It explicitly denylists the real
 database name (`sui_dhaga`) too, so a misconfigured `.env.test` can never
 silently fall through to acting on real data.
 
-## deploy.ps1 — updating the shop machine
+## deploy.sh — deploying to the server
 
-The app is not hosted; it runs on the same Windows laptop the counter
-uses. `scripts/deploy.ps1` updates that machine in place.
+The app is hosted (stichhub.co); the shop just opens it in a browser.
+Run this **on the server**, from the repo root:
 
-```powershell
-.\scripts\deploy.ps1                       # normal deploy
-.\scripts\deploy.ps1 -Port 3000            # if the app serves elsewhere
-.\scripts\deploy.ps1 -InstallStartupTask   # once, as Admin: start at boot
+```bash
+./scripts/deploy.sh
 ```
 
-What it does, in order: preflight (clean tree, tools present, `.env`
-readable) → **pg_dump backup before any migration** → `git pull --ff-only`
-→ `npm ci` → `prisma generate` → `prisma migrate deploy` → **stop the
-server** → build → start → health-check `/login`.
+Configuration is by environment variable, all optional:
 
-Two things worth knowing:
+```bash
+APP_NAME=sui-dhaga PORT=3000 BRANCH=main ./scripts/deploy.sh
+SKIP_BACKUP=1 ./scripts/deploy.sh      # only if backed up elsewhere
+```
 
-- **The server is stopped before the build, not after.** Building while a
-  server shares `.next` can corrupt the chunk manifest — this project has
-  hit that more than once.
-- **Failure rolls back automatically**: previous commit, previous `.next`
-  (kept as `.next.prev`), restart, health-check. The *database* is never
-  auto-restored — an automatic restore over live shop data is more
-  dangerous than the failure that triggered it. The backup path and the
-  exact `pg_restore` command are printed instead.
+Order: preflight (clean tree, tools, `.env`, and a refusal if
+`DATABASE_URL` points at a `_test` database) → **pg_dump backup before
+any migration** → `git pull --ff-only` → `npm ci` → `prisma generate` →
+`prisma migrate deploy` → **stop the app** → build → start → health-check
+`/login`.
+
+Three things worth knowing:
+
+- **The app is stopped before the build, not after.** A running server and
+  a build share `.next`, which corrupts the chunk manifest — this project
+  has hit that more than once.
+- **The process manager is detected, not configured**: pm2 if the app is
+  registered there, else a systemd unit of the same name, else a plain
+  background process. Nothing touches nginx/Caddy or TLS.
+- **Failure rolls back automatically** — previous commit, previous `.next`
+  (kept as `.next.prev`), reinstall, restart, health-check. The *database*
+  is never auto-restored; an automatic restore over live data is more
+  dangerous than the failure that triggered it, so the backup path and the
+  exact `pg_restore` command are printed for a human to run.
+
+`migrate deploy` is used rather than `migrate dev` — `dev` can reset the
+database, which here is real customer data.
 
 Backups (last 10) go to `backups/`, logs (last 20 deploys) to `logs/`.
 Both are gitignored; backups contain real customer data.
-
-`migrate deploy` is used, never `migrate dev` — `dev` can reset the
-database, which on this machine means the shop's real orders.
