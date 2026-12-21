@@ -39,7 +39,7 @@ export function MeasurementSnapshotPrintGrid({
 
   if (mode === "COAT") {
     return (
-      <div dir="rtl" className="grid grid-cols-2 gap-x-6 gap-y-1">
+      <div dir="rtl" className="grid grid-cols-1 gap-y-2">
         {includesPrinceCoat(coatGarmentSelection) && <Group title={WORK_ORDER_UR.princeCoatHeading} fields={COAT_FIELDS} snapshot={snapshot} />}
         {includesWaistcoat(coatGarmentSelection) && <Group title={WORK_ORDER_UR.waistcoatHeading} fields={WAISTCOAT_FIELDS} snapshot={snapshot} />}
       </div>
@@ -47,7 +47,7 @@ export function MeasurementSnapshotPrintGrid({
   }
 
   return (
-    <div dir="rtl" className="grid grid-cols-2 gap-x-6 gap-y-1">
+    <div dir="rtl" className="grid grid-cols-1 gap-y-2">
       <Group title={WORK_ORDER_UR.kameezHeading} fields={KAMEEZ_FIELDS} snapshot={snapshot} />
       <Group
         title={WORK_ORDER_UR.shalwarHeading}

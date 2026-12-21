@@ -136,46 +136,29 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
     return suit.hasKameezData;
   });
 
-  const sheets: [LocalOrderSuit, LocalOrderSuit | null][] = [];
-  for (let i = 0; i < orderedSuits.length; i += 2) {
-    sheets.push([orderedSuits[i], orderedSuits[i + 1] ?? null]);
-  }
-
   return (
     <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.workOrder.printButton} wide>
-      <style>{"@media print { @page { size: A4 landscape; margin: 8mm; } }"}</style>
-
-      <div className="space-y-8 print:space-y-0">
-        {sheets.map((pair, sheetIndex) => (
+      {/* Thermal roll (76.2mm): every suit's Work Order is its own
+          full-width block in ONE vertical column, each directly below the
+          previous one. No forced height or page break, so each block is
+          exactly as tall as its content — and the 72.2mm block width is
+          the shell's 76.2mm minus its 2mm side padding, the same on
+          screen and in print, so the preview wraps exactly like the
+          printed slip. */}
+      <div className="space-y-4 print:space-y-[2mm]">
+        {orderedSuits.map((suit, index) => (
           <div
-            key={sheetIndex}
-            className={`overflow-hidden rounded-sm border border-rule bg-card print:aspect-[297/210] print:break-inside-avoid print:rounded-none print:border-2 print:border-black ${
-              pair[1]
-                ? "grid grid-cols-2"
-                : "mx-auto grid max-w-[456px] grid-cols-1 print:mx-0 print:max-w-none print:grid-cols-2"
-            } ${sheetIndex < sheets.length - 1 ? "print:break-after-page" : ""}`}
+            key={suit.position}
+            className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:break-inside-avoid print:rounded-none print:border-2 print:border-black"
           >
-            <WorkOrderHalf
+            <WorkOrderSlip
               order={order}
-              suit={pair[0]}
-              displayPosition={sheetIndex * 2 + 1}
+              suit={suit}
+              displayPosition={index + 1}
               totalSuits={orderedSuits.length}
-              styleBoxes={styleBoxesForSuit(pair[0])}
+              styleBoxes={styleBoxesForSuit(suit)}
               deliveryDateText={deliveryDateText}
             />
-
-            <div className={`border-l border-dashed border-graphite/40 print:border-black ${pair[1] ? "" : "hidden print:block"}`}>
-              {pair[1] && (
-                <WorkOrderHalf
-                  order={order}
-                  suit={pair[1]}
-                  displayPosition={sheetIndex * 2 + 2}
-                  totalSuits={orderedSuits.length}
-                  styleBoxes={styleBoxesForSuit(pair[1])}
-                  deliveryDateText={deliveryDateText}
-                />
-              )}
-            </div>
           </div>
         ))}
       </div>
@@ -183,7 +166,7 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
   );
 }
 
-function WorkOrderHalf({
+function WorkOrderSlip({
   order,
   suit,
   displayPosition,
@@ -199,10 +182,10 @@ function WorkOrderHalf({
   deliveryDateText: string;
 }) {
   return (
-    <div dir="rtl" className="flex h-full flex-col p-4 print:p-3">
-      <div className="flex items-start justify-between border-b-2 border-graphite pb-2 print:border-black">
+    <div dir="rtl" className="flex flex-col p-4 print:p-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 border-b-2 border-graphite pb-2 print:border-black">
         <div>
-          <div dir="ltr" className="text-5xl font-bold leading-none tabular-nums text-graphite print:text-black">
+          <div dir="ltr" className="break-words text-5xl font-bold leading-none tabular-nums text-graphite print:text-black">
             {/* A locally-created order not yet synced has no server-assigned orderNumber — same honest fallback OrderDetailView already uses, never a guessed number. */}
             {order.orderNumber ? formatOrderNumber(order.orderNumber) : "Pending sync…"}
           </div>
@@ -227,9 +210,9 @@ function WorkOrderHalf({
         </div>
       )}
 
-      <div className="flex-1" />
+      <div className="min-h-3 flex-1" />
 
-      <div className="flex items-end justify-between border-t-2 border-graphite pt-2 print:border-black">
+      <div className="flex flex-wrap items-end justify-between gap-x-2 border-t-2 border-graphite pt-2 print:border-black">
         <span className="font-nastaliq text-base text-graphite print:text-black">{WORK_ORDER_UR.deliveryDateLabel}</span>
         <span dir="ltr" style={{ unicodeBidi: "isolate" }} className="text-3xl font-bold tabular-nums text-graphite print:text-black">
           {deliveryDateText}

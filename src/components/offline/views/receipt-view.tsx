@@ -89,11 +89,11 @@ export function ReceiptView({ customerId, orderId }: { customerId: string; order
         <p className="mt-2 text-xs uppercase tracking-widest text-graphite/50 print:text-black">{en.print.receipt.documentLabel}</p>
       </div>
 
-      <div className="mt-5 flex items-baseline justify-between border-y border-rule py-3 print:border-black">
+      <div className="mt-5 flex items-baseline justify-between border-y border-rule py-3 print:flex-wrap print:gap-x-2 print:border-black">
         <span className="text-3xl font-bold tabular-nums text-ink print:text-black">
           {order.orderNumber ? formatOrderNumber(order.orderNumber) : "Pending sync…"}
         </span>
-        <div className="text-right">
+        <div className="min-w-0 break-words text-right">
           <p className="font-medium text-graphite print:text-black">{customer?.name}</p>
           <p className="tabular-nums text-sm text-graphite/70 print:text-black">{customer?.phonePrimary}</p>
         </div>
@@ -153,9 +153,9 @@ export function ReceiptView({ customerId, orderId }: { customerId: string; order
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4">
+    <div className="flex justify-between gap-4 print:gap-2">
       <dt className="text-graphite/60 print:text-black">{label}</dt>
-      <dd className="text-right tabular-nums text-graphite print:text-black">{value}</dd>
+      <dd className="text-right tabular-nums text-graphite print:shrink-0 print:whitespace-nowrap print:text-black">{value}</dd>
     </div>
   );
 }

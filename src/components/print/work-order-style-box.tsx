@@ -16,7 +16,7 @@ export function WorkOrderStyleBox({ label, imageSrc }: { label: string; imageSrc
           <img src={imageSrc} alt="" className="h-full w-full object-cover" />
         )}
       </div>
-      <div className="font-nastaliq text-[13px] leading-snug text-graphite print:text-black">{label}</div>
+      <div className="w-full break-words font-nastaliq text-[13px] leading-snug text-graphite print:text-black">{label}</div>
     </div>
   );
 }
