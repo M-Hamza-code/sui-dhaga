@@ -1,5 +1,7 @@
 "use client";
 
+import { fitPageToContent } from "@/lib/print/fit-page-to-content";
+
 // Step 21 — global keyboard shortcuts (design brief §9: "/", Ctrl+N,
 // Ctrl+P, Esc). One handler, mounted once in the root layout, rather
 // than duplicating window-level listeners per screen.
@@ -176,6 +178,9 @@ export function GlobalShortcuts() {
         if (order.subpage === "receipt" || order.subpage === "work-order") {
           // Already on a print-preview page — print it directly, exactly
           // what that page's own Print button already does (Step 16).
+          // Including the @page sizing — without it a Ctrl+P from this
+          // page would still feed a long blank run (see fit-page-to-content).
+          fitPageToContent();
           window.print();
         } else {
           // Order detail, S5 Print Preview (Step 29), or WhatsApp page —
