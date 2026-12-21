@@ -41,7 +41,8 @@
     ".next-test-phase3-verify/types/**/*.ts",
     ".next-test-browser-verify/types/**/*.ts",
     ".next-test-thermal/types/**/*.ts",
-    ".next-test-print/types/**/*.ts"
+    ".next-test-print/types/**/*.ts",
+    ".next-test-preview/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

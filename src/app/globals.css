@@ -51,6 +51,9 @@
      dial to turn. Screen rendering is completely unaffected — this whole
      block is print-only. */
   .print-photo {
-    filter: grayscale(1) contrast(1.65);
+    /* brightness lifts the midtones off the floor before contrast
+       stretches them: the design photos are dark garment shots, and
+       contrast alone just crushed them further into a solid blob. */
+    filter: grayscale(1) brightness(1.12) contrast(1.75);
   }
 }

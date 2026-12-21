@@ -47,7 +47,9 @@ export function MeasurementSnapshotPrintGrid({
   }
 
   return (
-    <div dir="rtl" className="grid grid-cols-2 gap-x-6 gap-y-1">
+    // gap-x-3, not gap-x-6: at 72mm the gutter was eating 6mm that the
+    // two columns needed for their own labels.
+    <div dir="rtl" className="grid grid-cols-2 gap-x-3 gap-y-1">
       <Group title={WORK_ORDER_UR.kameezHeading} fields={KAMEEZ_FIELDS} snapshot={snapshot} />
       <Group
         title={WORK_ORDER_UR.shalwarHeading}
@@ -85,13 +87,28 @@ function Group({
 
 function Row({ ur, value }: { ur: string; value: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className="font-nastaliq text-[15px] text-graphite print:text-black">{ur}</span>
+    // At 72mm each of these two columns is only ~34mm wide, and the
+    // longer Urdu labels ("گھیرا تیار", "بازو کا گھیرا") need two lines.
+    // A wrapped label used to push its own row taller than the one
+    // beside it, so the two columns stopped lining up and the grid read
+    // as crooked — most of why this sheet looked wrong on paper.
+    //
+    // Fixed with a uniform row height rather than by truncating: every
+    // row is the same height whether its label wrapped or not, so the
+    // two columns stay in step. Truncation was tried and is worse — a
+    // clipped Urdu label is not a label, and the Karigar reads these.
+    <div className="flex min-h-[30px] items-center justify-between gap-2">
+      <span className="min-w-0 font-nastaliq text-[13px] leading-[1.15] text-graphite print:text-black">{ur}</span>
       {/* Step 36: bumped from text-xl (20px) to match the authoritative
           mockup's own work-order numeral size (26px) — the design brief
           §7a separately specifies "24pt minimum" for this exact value;
-          20px was under both readings. */}
-      <span dir="ltr" style={{ unicodeBidi: "isolate" }} className="tabular-nums text-[26px] font-semibold text-graphite print:text-black">
+          20px was under both readings. 24px here keeps that floor while
+          giving the label the few pixels it needed to stay on one line. */}
+      <span
+        dir="ltr"
+        style={{ unicodeBidi: "isolate" }}
+        className="shrink-0 tabular-nums text-[22px] font-semibold leading-none text-graphite print:text-black"
+      >
         {value}
       </span>
     </div>

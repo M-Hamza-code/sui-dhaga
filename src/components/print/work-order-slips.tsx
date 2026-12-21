@@ -112,7 +112,10 @@ function WorkOrderSlip({
       </div>
 
       {slip.styleBoxes.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2 border-t border-graphite pt-3 print:border-black">
+        // items-start: without it the flex row's default `stretch` makes a
+        // label-only chip (a style with no photo yet) as tall as the 76px
+        // photo tiles beside it, which prints as a big empty box.
+        <div className="mt-3 flex flex-wrap items-start gap-2 border-t border-graphite pt-3 print:border-black">
           {slip.styleBoxes.map((box, index) => (
             <WorkOrderStyleBox key={index} label={box.label} imageSrc={box.imageSrc} />
           ))}
