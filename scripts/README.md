@@ -64,3 +64,36 @@ connection. It throws — aborting the script — unless `DATABASE_URL`
 resolves to exactly `sui_dhaga_test`. It explicitly denylists the real
 database name (`sui_dhaga`) too, so a misconfigured `.env.test` can never
 silently fall through to acting on real data.
+
+## deploy.ps1 — updating the shop machine
+
+The app is not hosted; it runs on the same Windows laptop the counter
+uses. `scripts/deploy.ps1` updates that machine in place.
+
+```powershell
+.\scripts\deploy.ps1                       # normal deploy
+.\scripts\deploy.ps1 -Port 3000            # if the app serves elsewhere
+.\scripts\deploy.ps1 -InstallStartupTask   # once, as Admin: start at boot
+```
+
+What it does, in order: preflight (clean tree, tools present, `.env`
+readable) → **pg_dump backup before any migration** → `git pull --ff-only`
+→ `npm ci` → `prisma generate` → `prisma migrate deploy` → **stop the
+server** → build → start → health-check `/login`.
+
+Two things worth knowing:
+
+- **The server is stopped before the build, not after.** Building while a
+  server shares `.next` can corrupt the chunk manifest — this project has
+  hit that more than once.
+- **Failure rolls back automatically**: previous commit, previous `.next`
+  (kept as `.next.prev`), restart, health-check. The *database* is never
+  auto-restored — an automatic restore over live shop data is more
+  dangerous than the failure that triggered it. The backup path and the
+  exact `pg_restore` command are printed instead.
+
+Backups (last 10) go to `backups/`, logs (last 20 deploys) to `logs/`.
+Both are gitignored; backups contain real customer data.
+
+`migrate deploy` is used, never `migrate dev` — `dev` can reset the
+database, which on this machine means the shop's real orders.

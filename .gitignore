@@ -27,3 +27,10 @@ npm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# scripts/deploy.ps1 output on the shop machine: the kept-previous build,
+# pg_dump backups taken before each migration, and deploy/server logs.
+# Backups contain real customer data — never committed.
+/.next.prev/
+/backups/
+/logs/
