@@ -32,11 +32,16 @@ import { SLIP_RASTER_ATTR } from "@/lib/print/slip-marker";
 const PX_PER_MM = 96 / 25.4;
 
 /**
- * Slack added to the measured height. Covers the screen/print padding
- * difference and sub-pixel rounding. Small enough to be invisible on the
- * roll, large enough that content never spills to a second page.
+ * Slack added to the measured height.
+ *
+ * This is deliberately generous, and the failure modes are not
+ * symmetric. Too much slack costs a few millimetres of blank roll. Too
+ * little is catastrophic: the slip carries `break-inside-avoid`, so a
+ * page even one millimetre shorter than the slip does not clip it — it
+ * moves the entire slip to page two and feeds page one out completely
+ * blank. That exact regression is why this is 8 and not 2.
  */
-const SAFETY_MM = 2;
+const SAFETY_MM = 8;
 
 /**
  * The page is the FULL roll width, not the printable width.
