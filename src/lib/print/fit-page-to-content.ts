@@ -36,10 +36,20 @@ const PX_PER_MM = 96 / 25.4;
  * difference and sub-pixel rounding. Small enough to be invisible on the
  * roll, large enough that content never spills to a second page.
  */
-const SAFETY_MM = 4;
+const SAFETY_MM = 2;
 
-/** Printed width — must match the `print:w-[72mm]` in printable-frame.tsx. */
-const PAGE_WIDTH_MM = 72;
+/**
+ * The page is the FULL roll width, not the printable width.
+ *
+ * Sizing the page at 72mm (the printable zone) made Chrome centre that
+ * 72mm page on the 80mm paper — a 4mm shift right, which pushed the
+ * right-hand edge of the slip past the head's last dot and clipped the
+ * Urdu labels down that side. Declaring the real paper width removes the
+ * centring entirely; the 72mm content block inside then positions itself
+ * (see printable-frame.tsx's `print:mx-auto`), which lands it in the
+ * 4mm-inset printable zone where it belongs.
+ */
+const PAGE_WIDTH_MM = 80;
 
 /** Fallback when no slip is on the page (the Receipt route, a legacy layout). Never leaves a stale page size behind. */
 const STYLE_ELEMENT_ID = "sui-dhaga-page-size";
