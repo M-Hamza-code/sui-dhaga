@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { getOrderPrintData } from "@/lib/order-print-data";
 import { PrintPreviewShell } from "@/components/print/print-preview-shell";
 import { WorkOrderSlips, type WorkOrderSlipData } from "@/components/print/work-order-slips";
-import { ThermalPrintButton } from "@/components/print/thermal-print-button";
 import {
   buildWorkOrderStyleBoxes,
   isSuitOrderedForPrint,
@@ -64,7 +63,6 @@ export default async function WorkOrderPage({
       backHref={orderHref}
       backLabel={en.print.backToOrder}
       printLabel={en.print.workOrder.printButton}
-      actions={<ThermalPrintButton />}
       wide
     >
       <WorkOrderSlips

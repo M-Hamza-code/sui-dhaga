@@ -25,7 +25,7 @@ export function PrintableFrame({
   /** The route's own on-screen header/back control. Must carry its own `print:hidden` — it is rendered verbatim. */
   chrome: React.ReactNode;
   printLabel: string;
-  /** Extra controls beside the browser Print button — the Work Order passes ThermalPrintButton here. Must carry its own `print:hidden`. */
+  /** Extra controls beside the browser Print button — reserved for extra controls. Must carry its own `print:hidden`. */
   actions?: React.ReactNode;
   /**
    * Step 23 — the Work Order's on-screen preview is wider than the

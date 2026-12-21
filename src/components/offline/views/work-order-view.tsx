@@ -23,7 +23,6 @@ import type { MeasurementSnapshot as PrismaMeasurementSnapshot } from "@prisma/c
 import { PageContainer } from "@/components/ui/page-container";
 import { OfflinePrintShell } from "@/components/offline/offline-print-shell";
 import { WorkOrderSlips, type WorkOrderSlipData } from "@/components/print/work-order-slips";
-import { ThermalPrintButton } from "@/components/print/thermal-print-button";
 import {
   buildWorkOrderStyleBoxes,
   isSuitOrderedForPrint,
@@ -99,7 +98,7 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
     }));
 
   return (
-    <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.workOrder.printButton} actions={<ThermalPrintButton />} wide>
+    <OfflinePrintShell backTo={orderHref} backLabel={en.print.backToOrder} printLabel={en.print.workOrder.printButton} wide>
       <WorkOrderSlips
         slips={slips}
         deliveryDateText={order.deliveryDate ? formatWorkOrderDate(new Date(order.deliveryDate)) : "—"}
