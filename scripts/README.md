@@ -172,3 +172,28 @@ Chrome treats `127.0.0.1` as a potentially-trustworthy origin, so an
 still have to be answered correctly and both are: ordinary CORS, and
 Private Network Access (Chrome requires a public → private request to be
 granted explicitly, via `Access-Control-Allow-Private-Network`).
+
+## print-test.mjs — prove the printer path before trusting it
+
+```bash
+npm run print-test          # print a self-test slip
+npm run print-test -- --dry # build the job, send nothing
+```
+
+Run it **on the machine the printer is plugged into**. It involves no
+browser, no app and no database — just a bitmap generated in the script,
+the real encoder and the real transport. That isolation is the point:
+
+- **If it prints**, the printer, driver, queue detection, RAW
+  pass-through, raster command and cutter all work, and anything still
+  wrong is in the browser rasterisation.
+- **If it does not**, nothing about the app is implicated, and the output
+  says which of those five is at fault.
+
+The slip is drawn programmatically so it depends on nothing: a full-width
+border (proves 72mm is really being used), a solid bar (proves bit
+polarity), a dot ruler every 8 dots (proves 203dpi), 1/2/3-dot lines
+(proves fine rules survive), a dithered grey ramp (predicts whether the
+design photos will be legible) and a 1-dot checkerboard (catches
+resolution halving). The command prints a checklist to hold against the
+paper.
