@@ -21,30 +21,17 @@ import { useEffect } from "react";
 // long run of blank paper after the content ended: the declared page was
 // genuinely that long, not just a pagination boundary Chrome ignored.
 //
-// The fix: measure the ACTUAL rendered print content just before the
-// browser generates the print output, and rewrite the page's own
-// `#thermal-page-size` rule to that measured height plus a small, fixed
-// tear-off allowance — never a large fixed bound. `beforeprint` is the
-// standard, widely-deployed event for exactly this ("fit a continuous-
-// roll page to content") pattern, and a rewrite made synchronously inside
-// this handler is reliably honored by the time the browser generates the
-// print output, even in cases investigated below.
+// The fix: on `beforeprint`, measure the print layout's real content
+// height and rewrite the page's own `#thermal-page-size` rule to that
+// height plus a small tear-off allowance. A rewrite made synchronously
+// inside this handler is honored by the print output.
 //
-// Known, investigated limitation (not assumed): headless Chrome's
-// `--print-to-pdf` (used only by this project's own automated tests, not
-// by real users) was directly observed to NOT yet reflect true print-mode
-// layout at the exact instant `beforeprint` fires — `getBoundingClientRect`
-// at that point can read the wider, un-hidden-button, un-zeroed-padding
-// screen-mode box for a brief window in that specific non-interactive
-// pipeline. A real, interactive browser print (what actually drives the
-// physical printer) is documented and relied upon by countless existing
-// continuous-roll/POS receipt deployments to already be in print-media
-// layout by this point — this is the standard technique for this exact
-// problem. Because of this confirmed automation-only gap, the project's
-// own test suite (test-upgrade-thermal-print.mjs) verifies the catastrophic
-// failure mode is gone (no multi-meter fixed page) rather than asserting
-// millimeter-exact tightness; a real physical print test on the actual
-// BC-86AC is the authoritative way to confirm the tightest possible fit.
+// `beforeprint` fires while the page is still in its SCREEN layout
+// (matchMedia("print") is false; wider card, padding, visible Print
+// button), so measuring as-is overstates the height and the printer feeds
+// blank paper before the cut. Each `@media print` block is therefore
+// switched to `all` for one synchronous measurement and switched back
+// before returning — no paint happens in between, so nothing flickers.
 //
 // Each print route supplies its own `[data-print-root]` (the 72mm-wide
 // container) and its own `#thermal-page-size` style tag (see
@@ -56,11 +43,35 @@ export function fitPageToContent() {
   const root = document.querySelector<HTMLElement>("[data-print-root]");
   const pageStyle = document.getElementById("thermal-page-size");
   if (!root || !pageStyle) return;
-  const heightMm = (root.getBoundingClientRect().height / 96) * 25.4;
-  // +8mm: a small, practical tear-off allowance so the roll's cut line
-  // never lands inside the last printed line — not a generous safety
-  // margin like the static fallback this replaces.
-  const pageHeightMm = Math.ceil(heightMm) + 8;
+
+  // Kept inside this function: the print test injects fitPageToContent.toString() on its own.
+  const printRules: CSSMediaRule[] = [];
+  const collect = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSMediaRule) {
+        if (rule.media.mediaText === "print") printRules.push(rule);
+        else collect(rule.cssRules);
+      }
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      collect(sheet.cssRules);
+    } catch {
+      // Cross-origin stylesheet (e.g. a font CDN): unreadable, and holds no print rules here.
+    }
+  }
+
+  let heightPx: number;
+  printRules.forEach((rule) => (rule.media.mediaText = "all"));
+  try {
+    heightPx = root.getBoundingClientRect().height;
+  } finally {
+    printRules.forEach((rule) => (rule.media.mediaText = "print"));
+  }
+
+  // +8mm tear-off allowance so the cut never lands on the last printed line.
+  const pageHeightMm = Math.ceil((heightPx / 96) * 25.4) + 8;
   pageStyle.textContent = `@media print { @page { size: 72mm ${pageHeightMm}mm; margin: 0; } }`;
 }
 

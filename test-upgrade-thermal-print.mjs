@@ -186,7 +186,8 @@ async function buildStandaloneHtml(rawHtml, { printAsAll, extraScript }) {
 // mechanism against the real route's real markup/hooks. Headless
 // Chrome's `--print-to-pdf` was verified (separately) to genuinely fire
 // `beforeprint` before producing output, the same as a real print dialog.
-const FIT_SCRIPT = `${fitPageToContent.toString()}\nwindow.addEventListener("beforeprint", fitPageToContent);`;
+// tsx's transpile wraps nested functions in esbuild's `__name` helper, which doesn't exist in the page.
+const FIT_SCRIPT = `var __name = (fn) => fn;\n${fitPageToContent.toString()}\nwindow.addEventListener("beforeprint", fitPageToContent);`;
 
 function chrome(args) {
   return spawnSync(CHROME, ["--headless=new", "--disable-gpu", "--no-sandbox", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
@@ -398,28 +399,10 @@ try {
     // FIT_SCRIPT's own comment) is re-registered on `beforeprint` in this
     // standalone reconstruction, since stripping the hydration bundle
     // above also strips PrintButton's own listener.
-    //
-    // Known, confirmed limitation of this exact verification path (found
-    // via direct investigation, not assumed): headless Chrome's
-    // `--print-to-pdf` does not synchronously reflect true print-mode
-    // layout at the instant `beforeprint` fires the way a real interactive
-    // print preview is documented to — `window.matchMedia('print').matches`
-    // was observed still `false` and the DOM still screen-mode-sized
-    // (wider container, visible Print button, un-zeroed padding) at that
-    // exact point, even though a synchronous @page rewrite made in that
-    // same handler is still honored by the final PDF. This means the
-    // measured height fed into `fitPageToContent` can land somewhere
-    // between the true print-mode content height and the wider screen-mode
-    // height, purely as an artifact of this non-interactive, one-shot PDF
-    // pipeline — not a flaw in `fitPageToContent` itself, which uses the
-    // standard, widely-deployed technique for this exact continuous-roll
-    // printing problem. The bound below is deliberately wide enough to
-    // absorb that confirmed headless-only slop while still conclusively
-    // proving the actual defect (a many-meter fixed page) is gone; it is
-    // NOT proof of millimeter-exact tightness on a real printer — that
-    // needs one real print test on the actual BC-86AC (or at least a real,
-    // non-headless Chrome print preview), which this automated suite
-    // cannot perform in this environment.
+    // The page is still in screen layout when `beforeprint` fires, so
+    // fitPageToContent must measure with print rules forced on; the tight
+    // upper bound (content + 8mm allowance + 2mm rounding) catches any
+    // regression back to measuring the taller screen layout.
     for (const [name, page, expectedContentMm] of [
       ["work-order", workOrder, workOrderContentHeightMm],
       ["receipt", receipt, receiptContentHeightMm],
@@ -441,8 +424,8 @@ try {
           heightMm >= expectedContentMm
         );
         check(
-          `${name}: printed page height (${heightMm.toFixed(1)}mm) is dramatically shorter than the fixed fallback/old sizes (2000mm / 10000mm) that caused the excess blank-paper feed`,
-          heightMm < 1500
+          `${name}: printed page height (${heightMm.toFixed(1)}mm) ends within 10mm of the content (${expectedContentMm.toFixed(1)}mm) — no blank feed before the cut`,
+          heightMm <= expectedContentMm + 10
         );
       }
     }
