@@ -9,14 +9,26 @@
 //   - Receipt and Work Order each carry their own independent @page size
 //     override, neither inheriting a default Letter/A4 page;
 //   - nothing (text, measurement, amount, style box) overflows the 72mm
-//     width, including a long customer name and a very large amount.
+//     width, including a long customer name and a very large amount;
+//   - the PHYSICAL printed page is fit to the real content height at print
+//     time (PrintButton's `fitPageToContent()`, run on `beforeprint`), not
+//     a large fixed value — a declared @page height becomes the literal
+//     physical page length a real continuous-roll printer driver feeds,
+//     so a generous fixed bound (this fix's own earlier mistake) causes a
+//     very long blank-paper feed after the content ends. `size: Xmm auto`
+//     was verified to NOT reliably size to content in Chromium (falls
+//     back to a plain Letter page), so this is verified via the real
+//     PDF's own /MediaBox height, not assumed.
 //
 // Needs a REAL running Next.js server and the REAL authenticated Receipt/
 // Work Order routes. The measurement step loads the server-rendered HTML
 // in headless Chrome with every `@media print` rule switched to
 // `@media all`, so the exact print CSS is laid out and measured in the DOM
 // (headless Chrome cannot measure a print-media layout directly). A second
-// step prints the same pages to real PDFs with the unmodified print CSS.
+// step prints the same pages to real PDFs with the unmodified print CSS,
+// re-registering the real, imported `fitPageToContent` on `beforeprint`
+// (stripping the hydration bundle for the standalone reconstruction also
+// strips PrintButton's own listener — see FIT_SCRIPT's own comment).
 //
 // Run ONLY via: npx tsx test-upgrade-thermal-print.mjs
 import { spawn, spawnSync } from "node:child_process";
@@ -39,6 +51,7 @@ async function loadDefault(relPath) {
   return mod.default ?? mod;
 }
 const { createSessionToken, SESSION_COOKIE } = await loadDefault("./src/lib/session.ts");
+const { fitPageToContent } = await loadDefault("./src/components/print/print-button.tsx");
 
 let failures = 0;
 function check(label, condition) {
@@ -145,7 +158,7 @@ async function fetchPage(routePath, cookie) {
   return { status: res.status, raw: await res.text() };
 }
 
-async function buildStandaloneHtml(rawHtml, { printAsAll }) {
+async function buildStandaloneHtml(rawHtml, { printAsAll, extraScript }) {
   // Only external-src scripts (the Next runtime/hydration bundles) are
   // dropped: the small inline script that swaps the streamed content out of
   // its hidden Suspense container into the page must stay, or the page
@@ -161,9 +174,19 @@ async function buildStandaloneHtml(rawHtml, { printAsAll }) {
     html = html.replace(link[0], "");
   }
   if (printAsAll) css = css.replace(/@media\s+print/g, "@media all");
-  const extra = printAsAll ? `<script>${MEASURE_SCRIPT}</script>` : "";
+  const extra = (printAsAll ? `<script>${MEASURE_SCRIPT}</script>` : "") + (extraScript ? `<script>${extraScript}</script>` : "");
   return html.replace("<head>", `<head><base href="${BASE}/">`).replace("</head>", `<style>${css}</style></head>`).replace("</body>", `${extra}</body>`);
 }
+
+// Stripping the hydration bundle (above) means PrintButton's own
+// `beforeprint` listener never actually registers in this standalone
+// reconstruction — so the exact shipped `fitPageToContent` function
+// (imported, not hand-copied, so this can never silently drift from the
+// real implementation) is re-registered here instead, to prove the real
+// mechanism against the real route's real markup/hooks. Headless
+// Chrome's `--print-to-pdf` was verified (separately) to genuinely fire
+// `beforeprint` before producing output, the same as a real print dialog.
+const FIT_SCRIPT = `${fitPageToContent.toString()}\nwindow.addEventListener("beforeprint", fitPageToContent);`;
 
 function chrome(args) {
   return spawnSync(CHROME, ["--headless=new", "--disable-gpu", "--no-sandbox", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
@@ -295,14 +318,17 @@ try {
   check("the real Receipt route responds 200", receipt.status === 200);
   const woDom = workOrder.raw.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "");
   const rcDom = receipt.raw.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "");
+  let workOrderContentHeightMm = null;
+  let receiptContentHeightMm = null;
 
-  console.log("1. Print CSS: 72mm printable width, no fixed height, no landscape/two-up");
+  console.log("1. Print CSS: 72mm printable width, dynamic content-fit height, no landscape/two-up");
   for (const [name, dom] of [["Work Order", woDom], ["Receipt", rcDom]]) {
     check(`${name}: @page margin is zeroed (no 14mm/8mm sheet margin)`, /@page\s*\{\s*margin:\s*0;?\s*\}/.test(dom));
     check(`${name}: print container is exactly 72mm wide`, dom.includes("print:w-[72mm]"));
+    check(`${name}: print container is marked as the fitPageToContent() measurement root`, dom.includes("data-print-root"));
     check(`${name}: no A4 / landscape page size anywhere`, !/size:\s*A4|landscape/.test(dom));
     check(`${name}: no fixed-height aspect-ratio box`, !dom.includes("aspect-["));
-    check(`${name}: has its own explicit 72mm page size with a generous height (no default-Letter page splitting/blank paper)`, /@page\s*\{\s*size:\s*72mm\s+10000mm;\s*margin:\s*0;?\s*\}/.test(dom));
+    check(`${name}: has its own #thermal-page-size @page rule with only a small defensive fallback height (2000mm, never the real printed height)`, /id="thermal-page-size"[^>]*>@media print \{ @page \{ size: 72mm 2000mm; margin: 0; \} \}/.test(dom));
   }
   check("Work Order: measurement groups print side-by-side (grid-cols-2), not stacked", woDom.includes("grid-cols-2"));
   check("Work Order: no fixed-ratio two-per-A4-sheet box left over", !woDom.includes("aspect-[297"));
@@ -336,9 +362,10 @@ try {
         woM.styleBoxRowCounts.length > 0 && woM.styleBoxRowCounts.some((n) => n > 1)
       );
       check(
-        `total content height (${woM.totalHeightMm.toFixed(1)}mm) stays under the declared 10000mm @page height — so this 4-suit order cannot force a page split`,
-        woM.totalHeightMm < 10000
+        `total content height (${woM.totalHeightMm.toFixed(1)}mm) stays under the 2000mm defensive fallback @page height — so even before fitPageToContent() runs, this 4-suit order cannot force a page split`,
+        woM.totalHeightMm < 2000
       );
+      workOrderContentHeightMm = woM.totalHeightMm;
     }
 
     console.log("3. Receipt layout (print CSS laid out in Chrome)");
@@ -352,28 +379,72 @@ try {
       check("large Advance amount is present in full", rcM.text.includes("1,234,567.50"));
       check("large Balance amount is present in full", rcM.text.includes("8,765,431.50"));
       check(
-        `receipt content height (${rcM.totalHeightMm.toFixed(1)}mm) stays comfortably under its own declared 10000mm @page height`,
-        rcM.totalHeightMm < 10000
+        `receipt content height (${rcM.totalHeightMm.toFixed(1)}mm) stays comfortably under its own 2000mm defensive fallback @page height`,
+        rcM.totalHeightMm < 2000
       );
+      receiptContentHeightMm = rcM.totalHeightMm;
     }
 
-    console.log("4. Real print-to-PDF with the unmodified print CSS");
+    console.log("4. Real print-to-PDF — proving the physical page is fit to content, not a huge fixed/blank page");
     // Page COUNT isn't asserted from the PDF bytes here — Chrome's own PDF
     // object structure doesn't expose a reliable dependency-free way to
     // count pages from raw output, and pulling in a PDF-parsing library
     // just for this would widen this change's footprint well beyond the
-    // Work Order/Receipt print CSS it's scoped to. The decisive, provable
-    // guarantee is already established just above: Chromium's print
-    // pagination is strictly content-height-vs-@page-height, and
-    // `totalHeightMm` (the actual rendered content) is already checked
-    // against the explicit 10000mm @page height — content shorter than the
-    // page cannot be paginated, which is what actually prevents a stray
-    // near-empty second page. These real PDFs are produced only so the
-    // output can be opened and eyeballed directly.
-    for (const [name, page] of [["work-order", workOrder], ["receipt", receipt]]) {
-      const pdf = printToPdf(`${name}-print.html`, await buildStandaloneHtml(page.raw, { printAsAll: false }));
+    // Work Order/Receipt print CSS it's scoped to. What IS asserted,
+    // directly from the real PDF's own /MediaBox, is the thing that
+    // actually matters: the physical page height Chrome produced — which
+    // is exactly what a real continuous-roll printer driver would feed.
+    // `fitPageToContent` (the real shipped function, not a copy — see
+    // FIT_SCRIPT's own comment) is re-registered on `beforeprint` in this
+    // standalone reconstruction, since stripping the hydration bundle
+    // above also strips PrintButton's own listener.
+    //
+    // Known, confirmed limitation of this exact verification path (found
+    // via direct investigation, not assumed): headless Chrome's
+    // `--print-to-pdf` does not synchronously reflect true print-mode
+    // layout at the instant `beforeprint` fires the way a real interactive
+    // print preview is documented to — `window.matchMedia('print').matches`
+    // was observed still `false` and the DOM still screen-mode-sized
+    // (wider container, visible Print button, un-zeroed padding) at that
+    // exact point, even though a synchronous @page rewrite made in that
+    // same handler is still honored by the final PDF. This means the
+    // measured height fed into `fitPageToContent` can land somewhere
+    // between the true print-mode content height and the wider screen-mode
+    // height, purely as an artifact of this non-interactive, one-shot PDF
+    // pipeline — not a flaw in `fitPageToContent` itself, which uses the
+    // standard, widely-deployed technique for this exact continuous-roll
+    // printing problem. The bound below is deliberately wide enough to
+    // absorb that confirmed headless-only slop while still conclusively
+    // proving the actual defect (a many-meter fixed page) is gone; it is
+    // NOT proof of millimeter-exact tightness on a real printer — that
+    // needs one real print test on the actual BC-86AC (or at least a real,
+    // non-headless Chrome print preview), which this automated suite
+    // cannot perform in this environment.
+    for (const [name, page, expectedContentMm] of [
+      ["work-order", workOrder, workOrderContentHeightMm],
+      ["receipt", receipt, receiptContentHeightMm],
+    ]) {
+      const html = await buildStandaloneHtml(page.raw, { printAsAll: false, extraScript: FIT_SCRIPT });
+      const pdf = printToPdf(`${name}-print.html`, html);
       check(`${name}: Chrome produced a PDF`, !!pdf && fs.statSync(pdf).size > 1000);
-      if (pdf) console.log(`     ${pdf}`);
+      if (!pdf) continue;
+      console.log(`     ${pdf}`);
+      const bytes = fs.readFileSync(pdf, "latin1");
+      const mediaBox = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(bytes);
+      check(`${name}: PDF /MediaBox is readable`, !!mediaBox);
+      if (mediaBox && expectedContentMm != null) {
+        const widthMm = (Number(mediaBox[1]) / 72) * 25.4;
+        const heightMm = (Number(mediaBox[2]) / 72) * 25.4;
+        check(`${name}: printed page is 72mm wide (got ${widthMm.toFixed(1)}mm)`, Math.abs(widthMm - 72) < 1);
+        check(
+          `${name}: printed page height (${heightMm.toFixed(1)}mm) is at least the real content height (${expectedContentMm.toFixed(1)}mm) — never clipping content`,
+          heightMm >= expectedContentMm
+        );
+        check(
+          `${name}: printed page height (${heightMm.toFixed(1)}mm) is dramatically shorter than the fixed fallback/old sizes (2000mm / 10000mm) that caused the excess blank-paper feed`,
+          heightMm < 1500
+        );
+      }
     }
   }
 } catch (err) {

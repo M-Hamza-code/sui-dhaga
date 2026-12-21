@@ -160,18 +160,21 @@ export default async function WorkOrderPage({
     >
       {/* Work-Order-only @page override — same cascade-by-property
           pattern this route used for its old A4-landscape size (Receipt
-          never sees this; see PrintPreviewShell's own shared rule). A
-          real thermal roll has no fixed page length, but a browser's
-          @page sizing engine still needs ONE number to lay pages out
-          against, and `auto` isn't reliably honored — so this declares a
-          generously tall virtual page (10000mm) instead of leaving size
-          unset, which defaults to Letter (~279mm) and was forcing a tall
-          multi-suit slip sequence to split, stranding its tail (e.g. a
-          lone Pancha box) on a near-empty second page. Content under
-          10000mm tall (comfortably any realistic order) prints as one
-          continuous page; the printer's own roll/cut handles the actual
-          physical length. */}
-      <style>{"@media print { @page { size: 72mm 10000mm; margin: 0; } }"}</style>
+          never sees this; see PrintPreviewShell's own shared rule). This
+          `id` is a hook: PrintButton's `fitPageToContent()` rewrites this
+          exact rule's height to the real rendered content height (plus a
+          small tear-off allowance) on `beforeprint`, every time — the
+          literal numeric height declared here becomes the actual physical
+          page length sent to the print pipeline/driver, so a large fixed
+          value (this route's own earlier fix) produces a very long blank-
+          paper feed on a real continuous-roll printer; `auto` was
+          verified to silently fall back to a plain Letter page instead of
+          sizing to content. The 2000mm here is a defensive fallback only
+          — comfortably larger than any realistic order, so no forced
+          page split can occur before the JS correction runs on an actual
+          print (which always happens first; see PrintButton's comment for
+          why). */}
+      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
 
       {/* Thermal roll (72mm printable width): every suit's Work Order is
           its own full-width block in ONE vertical column, each directly

@@ -48,10 +48,12 @@ export function PrintPreviewShell({
           printable zone, not the full roll — left-aligned, any height. No
           extra side padding here: 72mm is already the safe printable
           width, so an additional inset would needlessly narrow the
-          content. The page height is deliberately NOT set — browsers
-          cannot size a page to its content, so the printer driver's
-          roll/paper-size setting decides where each page ends. */}
-      <div className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+          content. `data-print-root` marks this as the element
+          PrintButton's `fitPageToContent()` measures on `beforeprint` to
+          size the physical page to the actual content height (see that
+          file's own comment) — the page height is never a fixed CSS
+          value here. */}
+      <div data-print-root className={`mx-auto p-6 print:mx-0 print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex justify-end print:hidden">
           <PrintButton label={printLabel} />
         </div>

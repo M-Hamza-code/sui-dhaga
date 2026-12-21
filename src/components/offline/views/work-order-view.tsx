@@ -144,13 +144,12 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
           block is exactly as tall as its content — print:w-full fills
           the shell's own 72mm print width exactly, the same on screen and
           in print, so the preview wraps exactly like the printed slip. */}
-      {/* Work-Order-only @page override — same reasoning as the online
-          work-order/page.tsx's own comment: a generously tall virtual
-          page (10000mm) so a multi-suit slip sequence never force-splits
-          onto a near-empty second page under the browser's Letter
-          default. Receipt's OfflinePrintShell never sees this (route-
-          scoped style tag, own full page load). */}
-      <style>{"@media print { @page { size: 72mm 10000mm; margin: 0; } }"}</style>
+      {/* Work-Order-only @page override — same reasoning, `id` hook for
+          PrintButton's `fitPageToContent()`, and 2000mm defensive-only
+          fallback as the online work-order/page.tsx's own comment.
+          Receipt's OfflinePrintShell never sees this (route-scoped style
+          tag, own full page load). */}
+      <style id="thermal-page-size">{"@media print { @page { size: 72mm 2000mm; margin: 0; } }"}</style>
 
       <div className="space-y-4 print:space-y-[2mm]">
         {orderedSuits.map((suit, index) => (
