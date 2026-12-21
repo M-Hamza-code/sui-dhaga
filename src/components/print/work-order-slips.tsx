@@ -63,7 +63,16 @@ export function WorkOrderSlips({
           // which rasterises these exact rendered nodes to 576-dot
           // bitmaps. Inert for the browser-print path.
           {...{ [SLIP_RASTER_ATTR]: "" }}
-          className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-inside-avoid print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
+          // Deliberately NO `break-inside-avoid`. It reads like the
+          // right thing — keep a slip whole — but on a thermal roll it
+          // is the difference between a cosmetic problem and a useless
+          // one. The driver's page size is set by hand on the shop's
+          // laptop and can be a millimetre short of the slip for all
+          // sorts of reasons; with break-inside-avoid, Chrome responds
+          // by moving the ENTIRE slip to page two and feeding page one
+          // out blank. Without it, the worst case is a slip that
+          // continues onto the next page — still printed, still usable.
+          className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
         >
           <WorkOrderSlip
             slip={slip}
