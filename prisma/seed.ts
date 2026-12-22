@@ -1,4 +1,4 @@
-import { PrismaClient, DesignOptionCategory } from "@prisma/client";
+import { PrismaClient, DesignOptionCategory, UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -64,7 +64,37 @@ async function main() {
     },
   });
 
-  console.log(`✔ Admin account ready: ${admin.email}`);
+  console.log(`✔ Admin account ready: ${admin.email} (shop: ${shop.slug})`);
+
+  // ── 1b. Platform admin (optional) ─────────────────────────────────────
+  // Multi-tenancy — operates the platform across every shop and belongs
+  // to none, which is exactly what `shopId: null` means (the
+  // users_shop_required_unless_platform CHECK constraint enforces that
+  // pairing both ways).
+  //
+  // Only created when SEED_PLATFORM_ADMIN_EMAIL/PASSWORD are set, so an
+  // ordinary shop install never silently gains a cross-shop account.
+  // Like the shop admin above, a re-seed never overwrites an existing
+  // password.
+  const platformEmail = process.env.SEED_PLATFORM_ADMIN_EMAIL;
+  const platformPassword = process.env.SEED_PLATFORM_ADMIN_PASSWORD;
+
+  if (platformEmail && platformPassword) {
+    const platformAdmin = await prisma.user.upsert({
+      where: { email: platformEmail },
+      update: {},
+      create: {
+        name: "Platform Admin",
+        email: platformEmail,
+        passwordHash: await bcrypt.hash(platformPassword, 12),
+        role: UserRole.PLATFORM_ADMIN,
+        shopId: null,
+      },
+    });
+    console.log(`✔ Platform admin ready: ${platformAdmin.email} (no shop — cross-shop access)`);
+  } else {
+    console.log("· Platform admin skipped (SEED_PLATFORM_ADMIN_EMAIL / SEED_PLATFORM_ADMIN_PASSWORD not set)");
+  }
 
   // ── 2. DesignOption rows (Pocket / Patti) ──────────────────────────────
   // Codes are the stable key (order-options.ts's DESIGN_OPTION_IMAGES maps

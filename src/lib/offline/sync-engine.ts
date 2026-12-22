@@ -49,6 +49,8 @@ import { parseShopSettingsInput, type ShopSettingsFields } from "@/lib/shop-sett
 // fast-feedback validation using the EXACT SAME Zod schema the server
 // re-validates with (customer-sync.ts), not a second copy of the rule.
 import { customerInputSchema } from "@/lib/customer-validation";
+import { SHOP_ID_META_KEY } from "./types";
+import { SHOP_SCOPE_HEADER } from "@/lib/tenancy/shop-header";
 // Phase 6 — measurement-value.ts and money.ts are both plain, client-
 // safe modules (no "use server", no Prisma import) per the approved
 // Phase 1 validation-boundary classification. Reused here the same way
@@ -57,6 +59,21 @@ import { measurementInputSchema, shalwarPocketToBoolean } from "@/lib/measuremen
 import { coatMeasurementInputSchema } from "@/lib/coat-measurement-value";
 import { ALL_COAT_FIELD_KEYS } from "@/lib/coat-measurement-fields";
 import { MONEY_REGEX, calculateBalance, isAdvanceWithinTotal } from "@/lib/money";
+
+/**
+ * The shop this browser's local database belongs to, as recorded by the
+ * last successful initial sync.
+ *
+ * Null before the first sync has ever completed — in which case there is
+ * no local data to have been captured under any shop, and the server
+ * falls back to trusting the session alone. It is never guessed: a wrong
+ * value here would be worse than none, because the server's check would
+ * then pass for the wrong tenant.
+ */
+async function localShopId(): Promise<string | undefined> {
+  const row = await getOfflineDb().syncMeta.get(SHOP_ID_META_KEY);
+  return typeof row?.value === "string" ? row.value : undefined;
+}
 
 // The four statuses an order can actually be moved to from the UI —
 // same set order-status-form.tsx's own OPTIONS array already uses;
@@ -162,6 +179,9 @@ export async function enqueueOrderStatusUpdate(input: OrderStatusUpdateInput): P
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -267,6 +287,9 @@ export async function enqueueCreateCustomer(input: {
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -339,6 +362,9 @@ export async function enqueueUpdateCustomer(
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -430,6 +456,9 @@ export async function enqueueUpdateShopSettings(input: ShopSettingsFields): Prom
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -574,6 +603,9 @@ export async function enqueueSaveMeasurement(
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -642,6 +674,9 @@ export async function enqueueSaveCoatMeasurement(
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -853,6 +888,9 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -994,6 +1032,9 @@ export async function enqueueUpdateOrder(customerId: string, orderId: string, fo
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -1078,6 +1119,9 @@ export async function enqueueDeleteOrder(customerId: string, orderId: string): P
         attempts: 0,
         lastError: null,
         idempotencyKey,
+        // Multi-tenancy — the shop this operation was captured under;
+        // the server refuses it if the session's shop differs.
+        shopId: await localShopId(),
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -1937,11 +1981,19 @@ async function sendQueueItem(item: SyncQueueItem): Promise<SendOutcome> {
   // boundary and break parsing.
   const isFormDataBody = typeof FormData !== "undefined" && request.body instanceof FormData;
 
+  // Multi-tenancy — the shop this operation was captured under travels
+  // as a header rather than in the body, so it applies uniformly to
+  // CREATE_ORDER's multipart FormData and to every other op's JSON
+  // without nine separate payload shapes having to carry it. The server
+  // compares it with the session's own shop and refuses a mismatch; it
+  // is never trusted AS the tenant, only checked against it.
+  const shopHeader: Record<string, string> = item.shopId ? { [SHOP_SCOPE_HEADER]: item.shopId } : {};
+
   let response: Response;
   try {
     response = await fetch(request.url, {
       method: "POST",
-      ...(isFormDataBody ? {} : { headers: { "Content-Type": "application/json" } }),
+      headers: { ...(isFormDataBody ? {} : { "Content-Type": "application/json" }), ...shopHeader },
       body: isFormDataBody ? (request.body as FormData) : JSON.stringify(request.body),
     });
   } catch (err) {

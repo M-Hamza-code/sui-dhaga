@@ -322,6 +322,21 @@ export interface SyncQueueItem {
    * a duplicate — see the approved Phase 1 architecture, §6.
    */
   idempotencyKey: string;
+  /**
+   * Multi-tenancy — the shop this operation was captured under, taken
+   * from syncMeta at enqueue time.
+   *
+   * Sent with the request and compared against the session's own shop
+   * server-side; a mismatch is refused rather than applied. The local
+   * wipe-on-mismatch in initial-sync.ts normally removes such items
+   * before they can ever be sent, but the queue processor and the sync
+   * pull are independent, so this closes the window where a drain
+   * happens to run first.
+   *
+   * Optional only for items enqueued before this field existed, which
+   * predate multi-tenancy and therefore belong to the one original shop.
+   */
+  shopId?: string;
   /** Client clock at enqueue time — the ordering key within this one device/browser. */
   createdAt: number;
   /**
@@ -401,6 +416,19 @@ export interface SyncQueueItem {
 // ── Sync bookkeeping (no server equivalent) ────────────────────────────
 
 export interface SyncMetaItem {
-  key: "lastPulledAt" | "deviceId" | string;
+  key: "lastPulledAt" | "deviceId" | "restoreGeneration" | "shopId" | string;
   value: unknown;
 }
+
+/**
+ * Multi-tenancy — the shop this browser's local database holds data for.
+ *
+ * Written on every successful initial sync from the server's own
+ * authoritative value. Compared on the next pull: if it has changed, the
+ * local database is a DIFFERENT shop's data and is wiped wholesale
+ * before anything new is written. Merging is never an option — the two
+ * sets of records are unrelated, and a queued CREATE from the old shop
+ * posted under the new session would silently plant one tenant's order
+ * in another tenant's book.
+ */
+export const SHOP_ID_META_KEY = "shopId";

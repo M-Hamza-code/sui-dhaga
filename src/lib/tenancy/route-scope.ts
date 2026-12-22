@@ -12,7 +12,9 @@
 // to ignore.
 
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { getSession } from "@/lib/auth";
+import { SHOP_SCOPE_HEADER } from "@/lib/tenancy/shop-header";
 import type { SessionPayload } from "@/lib/session";
 
 export type ShopScope =
@@ -41,5 +43,28 @@ export async function resolveShopScope(): Promise<ShopScope> {
       ),
     };
   }
+  // An offline device declares the shop its queued operation was
+  // captured under. It is never used AS the tenant — the session is —
+  // but if the two disagree, this device was re-pointed at another shop
+  // while work was still queued locally. Applying such an operation
+  // would plant one shop's record in another's book, so it is refused.
+  //
+  // 409, not 403: this is a stale-state conflict, not an authorization
+  // failure, and the queue processor already treats 409 as "stop and
+  // surface", not "retry forever".
+  const declaredShopId = headers().get(SHOP_SCOPE_HEADER);
+  if (declaredShopId && declaredShopId !== session.shopId) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error:
+            "This change was made while signed in to a different shop. It cannot be applied here — reload the page to refresh this device.",
+        },
+        { status: 409 },
+      ),
+    };
+  }
+
   return { ok: true, session, shopId: session.shopId };
 }

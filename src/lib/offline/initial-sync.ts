@@ -23,6 +23,7 @@ import type {
   SyncQueueItem,
   SyncStatus,
 } from "./types";
+import { SHOP_ID_META_KEY } from "./types";
 
 export type InitialSyncResult =
   | { status: "skipped"; reason: "no-indexeddb" | "offline" }
@@ -33,6 +34,8 @@ export type InitialSyncResult =
 /** Shape returned by GET /api/sync/initial — see that route for the authoritative definition. */
 interface InitialSyncResponse {
   pulledAt: string;
+  /** Multi-tenancy — the shop this payload belongs to. Authoritative; the device never supplies it. */
+  shopId: string;
   customers: Omit<LocalCustomer, "syncStatus">[];
   measurements: Omit<LocalMeasurement, "syncStatus">[];
   coatMeasurements: Omit<LocalCoatMeasurement, "syncStatus">[];
@@ -241,10 +244,56 @@ export async function runInitialSync(): Promise<InitialSyncResult> {
         db.syncMeta,
       ],
       async () => {
+        // ── Multi-tenancy: wipe before merge, never merge across shops ──
+        //
+        // If this browser's local database was last filled from a
+        // DIFFERENT shop, none of what it holds belongs here. The two
+        // sets of records are unrelated, so there is nothing to
+        // reconcile: everything local is dropped — including the sync
+        // queue, whose pending CREATEs would otherwise be posted under
+        // the new session and plant one tenant's order in another
+        // tenant's book.
+        //
+        // Inside the same transaction as the writes that follow, so the
+        // database is never left holding half of one shop and half of
+        // another. A device syncing for the first time has no stored
+        // shop and simply records this one; that also covers a device
+        // upgrading from before multi-tenancy, whose data belongs to
+        // the single original shop by definition.
+        const storedShop = await db.syncMeta.get(SHOP_ID_META_KEY);
+        const previousShopId = typeof storedShop?.value === "string" ? storedShop.value : null;
+        const shopChanged = previousShopId !== null && previousShopId !== data.shopId;
+
+        if (shopChanged) {
+          console.warn(
+            `[offline] local database belongs to shop ${previousShopId} but the server returned ${data.shopId} — wiping local data before sync.`,
+          );
+          await Promise.all([
+            db.customers.clear(),
+            db.measurements.clear(),
+            db.coatMeasurements.clear(),
+            db.orders.clear(),
+            db.orderItems.clear(),
+            db.measurementSnapshots.clear(),
+            db.designOptions.clear(),
+            db.shopSettings.clear(),
+            db.syncQueue.clear(),
+          ]);
+          // restoreGeneration belonged to the old shop's counter and
+          // would otherwise make the next pull think a restore had
+          // happened (or had not). Cleared with everything else.
+          await db.syncMeta.delete("restoreGeneration");
+        }
+
+        await db.syncMeta.put({ key: SHOP_ID_META_KEY, value: data.shopId });
+
         // Step 55 (Part 6) — orders this browser has already locally
         // deleted but whose delete hasn't reached "synced" yet must
         // never be pulled back in by this same sync run — see
         // pendingDeleteOrderIds's own comment.
+        // Read after the wipe above, so a cleared queue correctly
+        // yields no pending deletes rather than resurrecting the old
+        // shop's.
         const queueItems = await db.syncQueue.toArray();
         const pendingDeletes = pendingDeleteOrderIds(queueItems);
 
