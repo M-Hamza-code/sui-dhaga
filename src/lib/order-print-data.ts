@@ -7,9 +7,13 @@
 import { prisma } from "@/lib/prisma";
 import { hasKameezMeasurementData, hasPrinceCoatMeasurementData, hasWaistcoatMeasurementData } from "@/lib/garment-ordered";
 
-export async function getOrderPrintData(customerId: string, orderId: string) {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
+export async function getOrderPrintData(shopId: string, customerId: string, orderId: string) {
+  const order = await prisma.order.findFirst({
+    // Scoped to the shop as well as the id: this loader feeds the
+    // printed Receipt and Work Order, so an unscoped lookup would print
+    // another shop's customer name and measurements onto this shop's
+    // paper.
+    where: { id: orderId, shopId },
     include: {
       customer: true,
       pocketOption: true,
@@ -35,11 +39,12 @@ export async function getOrderPrintData(customerId: string, orderId: string) {
     return null;
   }
 
-  // Singleton row (Step 9) — `findUnique` on the unique `singleton` flag.
-  // A brand-new install with no ShopSettings row at all must not crash;
+  // One settings row per shop (keyed by the unique `shopId`; this was a
+  // `singleton: true` flag before multi-tenancy).
+  // A shop that has never saved its settings must not crash;
   // every caller treats `shopSettings: null` the same as "nothing filled
   // in yet" and falls back to hiding the field, never inventing one.
-  const shopSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const shopSettings = await prisma.shopSettings.findUnique({ where: { shopId } });
 
   // Per-suit measurement resolution (Step 9/14's own rule, applied here
   // exactly as written — never re-derived differently):

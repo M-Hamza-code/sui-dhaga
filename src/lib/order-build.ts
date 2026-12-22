@@ -89,12 +89,15 @@ export interface ValidatedOrderInput {
  * the same transaction (Step 25's combined new-customer+order action).
  */
 export function buildOrderCreateData(
+  /** Multi-tenancy — the shop every row in this graph belongs to. Passed explicitly rather than derived from the customer, so the order, its snapshots and its items are all stamped from one value the caller took from the session. */
+  shopId: string,
   customerId: string,
   orderNumber: string,
   sessionSub: string,
   validated: ValidatedOrderInput
 ): Prisma.OrderCreateInput {
   return {
+    shop: { connect: { id: shopId } },
     orderNumber,
     // Relation ("checked") syntax throughout — not raw scalar FK fields —
     // because mixing a raw customerId with the nested
@@ -122,17 +125,20 @@ export function buildOrderCreateData(
     status: OrderStatus.NEW,
     createdBy: { connect: { id: sessionSub } },
     note: validated.note,
-    defaultMeasurementSnapshot: { create: validated.defaultSnapshotData },
+    defaultMeasurementSnapshot: { create: { shop: { connect: { id: shopId } }, ...validated.defaultSnapshotData } },
     items: {
       create: validated.itemOverrides.map((override, index) => {
         const styleOverride = validated.itemStyles[index];
         const itemMode = validated.itemMeasurementModes[index];
         const itemCoatGarmentSelection = validated.itemCoatGarmentSelections[index];
         return {
+          shop: { connect: { id: shopId } },
           position: index + 1,
           ...(itemMode ? { measurementMode: itemMode } : {}),
           ...(itemCoatGarmentSelection ? { coatGarmentSelection: itemCoatGarmentSelection } : {}),
-          ...(override ? { measurementSnapshot: { create: { ...override, note: null, isBackfilled: false } } } : {}),
+          ...(override
+            ? { measurementSnapshot: { create: { shop: { connect: { id: shopId } }, ...override, note: null, isBackfilled: false } } }
+            : {}),
           ...(styleOverride
             ? {
                 suitType: styleOverride.suitType,
@@ -169,7 +175,7 @@ export function buildOrderCreateData(
  * becomes unreferenced by this order, never touched or deleted, so
  * historical measurement data always remains intact.
  */
-export function buildOrderUpdateData(validated: ValidatedOrderInput): Prisma.OrderUpdateInput {
+export function buildOrderUpdateData(shopId: string, validated: ValidatedOrderInput): Prisma.OrderUpdateInput {
   return {
     deliveryDate: validated.deliveryDate,
     measurementMode: validated.measurementMode,
@@ -188,7 +194,10 @@ export function buildOrderUpdateData(validated: ValidatedOrderInput): Prisma.Ord
     princeCoatUnitPrice: validated.princeCoatUnitPrice,
     waistcoatUnitPrice: validated.waistcoatUnitPrice,
     note: validated.note,
-    defaultMeasurementSnapshot: { create: validated.defaultSnapshotData },
+    // The replacement snapshot is stamped with the same shop as the
+    // order it belongs to. Snapshots are immutable, so this is always a
+    // fresh row, never an edit of the previous one.
+    defaultMeasurementSnapshot: { create: { shop: { connect: { id: shopId } }, ...validated.defaultSnapshotData } },
   };
 }
 
@@ -200,16 +209,20 @@ export function buildOrderUpdateData(validated: ValidatedOrderInput): Prisma.Ord
  * identically rather than by a second, potentially-drifting copy.
  */
 export function newOrderItemFields(
+  shopId: string,
   override: (ReturnType<typeof toMeasurementValueData> & ReturnType<typeof toCoatMeasurementValueData>) | null,
   styleOverride: ItemStyleOverride | null,
   measurementMode: MeasurementMode | null = null,
   coatGarmentSelection: CoatGarmentSelection | null = null
 ): Prisma.OrderItemCreateWithoutOrderInput {
   return {
+    shop: { connect: { id: shopId } },
     position: 0, // caller always overwrites this with the real position
     ...(measurementMode ? { measurementMode } : {}),
     ...(coatGarmentSelection ? { coatGarmentSelection } : {}),
-    ...(override ? { measurementSnapshot: { create: { ...override, note: null, isBackfilled: false } } } : {}),
+    ...(override
+      ? { measurementSnapshot: { create: { shop: { connect: { id: shopId } }, ...override, note: null, isBackfilled: false } } }
+      : {}),
     ...(styleOverride
       ? {
           suitType: styleOverride.suitType,
@@ -235,6 +248,7 @@ export function newOrderItemFields(
  * with it.
  */
 export function updatedOrderItemFields(
+  shopId: string,
   override: (ReturnType<typeof toMeasurementValueData> & ReturnType<typeof toCoatMeasurementValueData>) | null,
   styleOverride: ItemStyleOverride | null,
   measurementMode: MeasurementMode | null = null,
@@ -243,7 +257,9 @@ export function updatedOrderItemFields(
   return {
     measurementMode, // null explicitly clears a previously-set per-suit override, same "update must clear what create can just omit" reasoning as every field below
     coatGarmentSelection, // same explicit-clear reasoning — always written fresh from this submission's own itemCoatGarmentSelections, never left stale from a previous save
-    measurementSnapshot: override ? { create: { ...override, note: null, isBackfilled: false } } : { disconnect: true },
+    measurementSnapshot: override
+      ? { create: { shop: { connect: { id: shopId } }, ...override, note: null, isBackfilled: false } }
+      : { disconnect: true },
     ...(styleOverride
       ? {
           suitType: styleOverride.suitType,

@@ -16,11 +16,13 @@ export type CoatMeasurementSyncResult =
   | { ok: false; reason: "invalid-input"; message: string };
 
 export async function applyCoatMeasurementSync(input: {
+  /** The tenant this write belongs to — always the SESSION's shop, never a value the device supplied. */
+  shopId: string;
   customerId: string;
   [key: string]: unknown;
   updatedById: string | null;
 }): Promise<CoatMeasurementSyncResult> {
-  const customer = await prisma.customer.findUnique({ where: { id: input.customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: input.customerId, shopId: input.shopId } });
   if (!customer || customer.deletedAt) {
     return { ok: false, reason: "customer-not-found" };
   }
@@ -43,7 +45,7 @@ export async function applyCoatMeasurementSync(input: {
 
   const updated = await prisma.coatMeasurement.upsert({
     where: { customerId: input.customerId },
-    create: { customerId: input.customerId, ...coatMeasurementData, updatedById: input.updatedById },
+    create: { shopId: input.shopId, customerId: input.customerId, ...coatMeasurementData, updatedById: input.updatedById },
     update: { ...coatMeasurementData, updatedById: input.updatedById },
   });
 

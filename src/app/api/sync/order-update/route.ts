@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `${IDEMPOTENCY_KEY_FIELD} is required` }, { status: 400 });
   }
 
-  const result = await applyOrderUpdateSync(customerId, orderId, formData, baseUpdatedAt, idempotencyKey);
+  const result = await applyOrderUpdateSync(shopId, customerId, orderId, formData, baseUpdatedAt, idempotencyKey);
 
   if (!result.ok) {
     if (result.reason === "customer-not-found") {

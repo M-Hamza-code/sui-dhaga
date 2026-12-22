@@ -25,6 +25,8 @@ import { z } from "zod";
 import { Prisma, DesignOptionCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
+import { generateOrderNumber } from "@/lib/tenancy/codes";
 import { MONEY_REGEX, isAdvanceWithinTotal, calculateBalance } from "@/lib/money";
 import { measurementValueSchema, toMeasurementValueData, type MeasurementValueInput } from "@/lib/measurement-value";
 import { coatMeasurementValueSchema, toCoatMeasurementValueData, type CoatMeasurementValueInput } from "@/lib/coat-measurement-value";
@@ -147,15 +149,10 @@ const itemStyleSchema = z.object({
   pocketOptionId2: z.string().trim().optional(),
 });
 
-export async function generateOrderNumber(tx: Prisma.TransactionClient): Promise<string> {
-  const last = await tx.order.findFirst({
-    orderBy: { orderNumber: "desc" },
-    select: { orderNumber: true },
-  });
-  const lastNumber = last ? parseInt(last.orderNumber.slice(4), 10) : 0;
-  const nextNumber = lastNumber + 1;
-  return `ORD-${String(nextNumber).padStart(6, "0")}`;
-}
+// generateOrderNumber moved to lib/tenancy/codes.ts when the sequence
+// became per-shop — it is shared with the combined new-customer+order
+// action and the offline create-sync path, and all three now need the
+// tenant. The read-then-increment inside one transaction is unchanged.
 
 /** Confirms a DesignOption id is real, active, and in the expected category. */
 async function validateDesignOption(
@@ -558,10 +555,13 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
 
 export async function createOrder(customerId: string, formData: FormData): Promise<void> {
   const session = await requireSession();
+  const shopId = await requireShopId();
 
   // Soft-deleted customers cannot get new orders — same rule Step 3/5
-  // already apply to editing the customer and adding a measurement.
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  // already apply to editing the customer and adding a measurement. The
+  // shop scope rides in the same guard, so a customer belonging to
+  // another tenant takes the identical not-found path.
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     // Step 31: no specific page left to return to — back to S1
     // Search/Home, not the legacy /customers list.
@@ -582,13 +582,13 @@ export async function createOrder(customerId: string, formData: FormData): Promi
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const order = await prisma.$transaction(async (tx) => {
-        const orderNumber = await generateOrderNumber(tx);
+        const orderNumber = await generateOrderNumber(tx, shopId);
         // A single nested create writes the Order, its default
         // MeasurementSnapshot, every OrderItem, and any per-suit override
         // MeasurementSnapshot in one statement — all-or-nothing by
         // construction, not by manually wrapping several separate calls.
         return tx.order.create({
-          data: buildOrderCreateData(customerId, orderNumber, session.sub, validated),
+          data: buildOrderCreateData(shopId, customerId, orderNumber, session.sub, validated),
           select: { id: true },
         });
       });
@@ -652,7 +652,7 @@ export async function updateOrderStatus(
 ): Promise<void> {
   await requireSession();
 
-  const result = await applyOrderStatusUpdate(customerId, orderId, formData.get("status"));
+  const result = await applyOrderStatusUpdate(await requireShopId(), customerId, orderId, formData.get("status"));
   if (!result.ok) {
     if (result.reason === "customer-not-found") {
       // Step 31: no specific page left to return to — back to S1

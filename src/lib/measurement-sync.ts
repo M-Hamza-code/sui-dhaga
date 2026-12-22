@@ -55,8 +55,10 @@ export async function applyMeasurementSync(input: {
   shalwarPocket?: unknown;
   note?: unknown;
   updatedById: string | null;
+  /** The tenant this write belongs to — always the SESSION's shop, never a value the device supplied. */
+  shopId: string;
 }): Promise<MeasurementSyncResult> {
-  const customer = await prisma.customer.findUnique({ where: { id: input.customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: input.customerId, shopId: input.shopId } });
   if (!customer || customer.deletedAt) {
     return { ok: false, reason: "customer-not-found" };
   }
@@ -109,7 +111,7 @@ export async function applyMeasurementSync(input: {
   // one in place, exactly like saveMeasurement's own upsert.
   const updated = await prisma.measurement.upsert({
     where: { customerId: input.customerId },
-    create: { customerId: input.customerId, ...measurementData },
+    create: { shopId: input.shopId, customerId: input.customerId, ...measurementData },
     update: measurementData,
   });
 

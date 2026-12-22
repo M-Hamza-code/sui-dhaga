@@ -25,8 +25,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { parseCustomerInput } from "@/lib/customer-validation";
-import { generateCustomerCode } from "@/lib/tenancy/codes";
-import { validateOrderInput, generateOrderNumber } from "@/lib/order-actions";
+import { generateCustomerCode, generateOrderNumber } from "@/lib/tenancy/codes";
+import { validateOrderInput } from "@/lib/order-actions";
 import { buildOrderCreateData } from "@/lib/order-build";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 import { printPreviewUrl } from "@/lib/order-navigation";
@@ -80,6 +80,15 @@ export async function createCustomerAndOrder(formData: FormData): Promise<Create
   if (!session) {
     return { ok: false, error: "Your session has expired. Please refresh the page and log in again." };
   }
+  // Multi-tenancy — returned as a visible failure, never thrown, for
+  // the same reason getSession() is used above rather than
+  // requireSession(): this action is called straight from a client
+  // component, where a thrown redirect does not reliably propagate and
+  // the button would simply hang.
+  if (!session.shopId) {
+    return { ok: false, error: "This account is not attached to a shop. Please sign in again." };
+  }
+  const shopId = session.shopId;
 
   const customerResult = parseCustomerInput(formData);
   if (!customerResult.success) {
@@ -110,9 +119,10 @@ export async function createCustomerAndOrder(formData: FormData): Promise<Create
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const result = await prisma.$transaction(async (tx) => {
-        const customerCode = await generateCustomerCode(tx);
+        const customerCode = await generateCustomerCode(tx, shopId);
         const customer = await tx.customer.create({
           data: {
+            shopId,
             customerCode,
             name,
             phonePrimary,
@@ -123,9 +133,9 @@ export async function createCustomerAndOrder(formData: FormData): Promise<Create
           select: { id: true, customerCode: true, updatedAt: true },
         });
 
-        const orderNumber = await generateOrderNumber(tx);
+        const orderNumber = await generateOrderNumber(tx, shopId);
         const order = await tx.order.create({
-          data: buildOrderCreateData(customer.id, orderNumber, session.sub, validatedOrder),
+          data: buildOrderCreateData(shopId, customer.id, orderNumber, session.sub, validatedOrder),
           select: { id: true, orderNumber: true, status: true, updatedAt: true },
         });
 

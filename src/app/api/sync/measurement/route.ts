@@ -49,6 +49,7 @@ export async function POST(request: Request) {
   }
 
   const result = await applyMeasurementSync({
+    shopId,
     customerId,
     ...fields,
     updatedById: session.sub,

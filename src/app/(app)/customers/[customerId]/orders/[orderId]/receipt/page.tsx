@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { getOrderPrintData } from "@/lib/order-print-data";
 import { PrintPreviewShell } from "@/components/print/print-preview-shell";
 import { formatDate, formatMoney, formatOrderNumber } from "@/lib/format";
@@ -19,7 +20,12 @@ export default async function ReceiptPage({
 }: {
   params: { customerId: string; orderId: string };
 }) {
-  const data = await getOrderPrintData(params.customerId, params.orderId);
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
+  const data = await getOrderPrintData(shopId, params.customerId, params.orderId);
   if (!data) {
     notFound();
   }

@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "baseUpdatedAt is required" }, { status: 400 });
   }
 
-  const result = await applyOrderStatusUpdate(customerId, orderId, status, baseUpdatedAt);
+  const result = await applyOrderStatusUpdate(shopId, customerId, orderId, status, baseUpdatedAt);
 
   if (!result.ok) {
     if (result.reason === "customer-not-found") {

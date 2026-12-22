@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { getOrderPrintData } from "@/lib/order-print-data";
 import { resolveWhatsAppPhone } from "@/lib/phone";
 import { getDefaultWhatsAppTemplate } from "@/lib/whatsapp";
@@ -28,7 +29,12 @@ export default async function WhatsAppPage({
 }: {
   params: { customerId: string; orderId: string };
 }) {
-  const data = await getOrderPrintData(params.customerId, params.orderId);
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
+  const data = await getOrderPrintData(shopId, params.customerId, params.orderId);
   if (!data) {
     notFound();
   }

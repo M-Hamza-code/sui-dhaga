@@ -44,13 +44,19 @@ export type OrderDeleteSyncResult =
  * but an admin correcting a mistake by deleting one remaining order for
  * an already-deleted customer must still work through this same path.
  */
-export async function applyOrderDeleteSync(customerId: string, orderId: string, baseUpdatedAt: string): Promise<OrderDeleteSyncResult> {
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+export async function applyOrderDeleteSync(
+  /** The tenant this delete belongs to — always the SESSION's shop. A delete is the one operation with no undo, so every lookup below carries it. */
+  shopId: string,
+  customerId: string,
+  orderId: string,
+  baseUpdatedAt: string,
+): Promise<OrderDeleteSyncResult> {
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer) {
     return { ok: false, reason: "customer-not-found" };
   }
 
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { customerId: true } });
+  const order = await prisma.order.findFirst({ where: { id: orderId, shopId }, select: { customerId: true } });
   if (!order) {
     // Already gone — same idempotent-retry treatment as before, no
     // version check possible or needed against a row that doesn't exist.
@@ -62,7 +68,7 @@ export async function applyOrderDeleteSync(customerId: string, orderId: string, 
 
   return prisma.$transaction(async (tx) => {
     const conditional = await tx.order.updateMany({
-      where: { id: orderId, customerId, updatedAt: new Date(baseUpdatedAt) },
+      where: { id: orderId, shopId, customerId, updatedAt: new Date(baseUpdatedAt) },
       data: { updatedAt: new Date() },
     });
 
@@ -70,7 +76,7 @@ export async function applyOrderDeleteSync(customerId: string, orderId: string, 
       // Either a concurrent delete already removed it (re-check for
       // that specifically, same "already deleted is success" rule as
       // above) or it genuinely changed for some other reason.
-      const current = await tx.order.findUnique({ where: { id: orderId } });
+      const current = await tx.order.findFirst({ where: { id: orderId, shopId } });
       if (!current) {
         return { ok: true, alreadyDeleted: true };
       }

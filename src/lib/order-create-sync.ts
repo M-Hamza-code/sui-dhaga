@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { validateOrderInput, generateOrderNumber } from "@/lib/order-actions";
+import { validateOrderInput, } from "@/lib/order-actions";
+import { generateOrderNumber } from "@/lib/tenancy/codes";
 import { buildOrderCreateData } from "@/lib/order-build";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 
@@ -53,12 +54,14 @@ export type OrderCreateSyncResult =
  * duplicate snapshot/item graph for the same offline-created order.
  */
 export async function applyOrderCreateSync(
+  /** The tenant this order belongs to — always the SESSION's shop, never a value the device supplied. */
+  shopId: string,
   id: string,
   customerId: string,
   formData: FormData,
   sessionSub: string
 ): Promise<OrderCreateSyncResult> {
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     // This is the safety net the Phase 6 "Important Dependency Rule"
     // relies on: if a customer created offline in the same session
@@ -70,7 +73,9 @@ export async function applyOrderCreateSync(
     return { ok: false, reason: "customer-not-found" };
   }
 
-  const existing = await prisma.order.findUnique({ where: { id } });
+  // Scoped: "already exists" must mean "exists in THIS shop", or a
+  // retry could report another tenant's order back to this device.
+  const existing = await prisma.order.findFirst({ where: { id, shopId } });
   if (existing) {
     return { ok: true, id: existing.id, orderNumber: existing.orderNumber, alreadyExisted: true, updatedAt: existing.updatedAt.toISOString() };
   }
@@ -84,9 +89,9 @@ export async function applyOrderCreateSync(
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const order = await prisma.$transaction(async (tx) => {
-        const orderNumber = await generateOrderNumber(tx);
+        const orderNumber = await generateOrderNumber(tx, shopId);
         return tx.order.create({
-          data: { id, ...buildOrderCreateData(customerId, orderNumber, sessionSub, validated) },
+          data: { id, ...buildOrderCreateData(shopId, customerId, orderNumber, sessionSub, validated) },
           select: { id: true, orderNumber: true, updatedAt: true },
         });
       });

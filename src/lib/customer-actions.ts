@@ -83,13 +83,14 @@ export async function createCustomer(formData: FormData): Promise<void> {
 
 export async function updateCustomer(customerId: string, formData: FormData): Promise<void> {
   await requireSession();
+  const shopId = await requireShopId();
 
   const parsed = parseCustomerInput(formData);
   if (!parsed.success) {
     redirect(`/customers/${customerId}/edit?error=${encodeURIComponent(parsed.error)}`);
   }
 
-  const existing = await prisma.customer.findUnique({ where: { id: customerId } });
+  const existing = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!existing || existing.deletedAt) {
     // Step 31: the customer this edit targeted no longer exists (or was
     // already soft-deleted) — there's no specific page left to send the
@@ -118,8 +119,9 @@ export async function updateCustomer(customerId: string, formData: FormData): Pr
 
 export async function deleteCustomer(customerId: string): Promise<void> {
   await requireSession();
+  const shopId = await requireShopId();
 
-  const existing = await prisma.customer.findUnique({ where: { id: customerId } });
+  const existing = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!existing || existing.deletedAt) {
     // Step 31: already gone — same "back to Search/Home" fallback as
     // updateCustomer above, and for the same reason.

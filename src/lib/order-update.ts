@@ -139,6 +139,8 @@ function receiptMatches(receipt: { operationType: string; targetId: string; payl
 }
 
 export async function applyOrderUpdateSync(
+  /** The tenant this edit belongs to — always the SESSION's shop, never a value the device supplied. Every read, write and replay check below is scoped by it. */
+  shopId: string,
   customerId: string,
   orderId: string,
   formData: FormData,
@@ -157,7 +159,12 @@ export async function applyOrderUpdateSync(
   // Step 0 — replay check, before any other work. A lost-response retry
   // (same operationId, same frozen baseline, so the same hash) replays
   // here without ever touching the database again.
-  const existingReceipt = await prisma.syncOperationReceipt.findUnique({ where: { operationId: idempotencyKey } });
+  // operationId stays globally unique (a client uuid), but the replay
+  // must still belong to this shop — otherwise one tenant's receipt
+  // could satisfy another tenant's retry.
+  const existingReceipt = await prisma.syncOperationReceipt.findFirst({
+    where: { operationId: idempotencyKey, shopId },
+  });
   if (existingReceipt) {
     if (receiptMatches(existingReceipt, orderId, payloadHash)) {
       return { ok: true, updatedAt: existingReceipt.resultUpdatedAt.toISOString() };
@@ -165,7 +172,7 @@ export async function applyOrderUpdateSync(
     return { ok: false, reason: "idempotency-key-reuse" };
   }
 
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     return { ok: false, reason: "customer-not-found" };
   }
@@ -173,8 +180,8 @@ export async function applyOrderUpdateSync(
   // The order must belong to the customer in the URL/payload — never act
   // on an order just because its id was guessed/reused under a different
   // customer's path. Same rule applyOrderStatusUpdate already enforces.
-  const existing = await prisma.order.findUnique({
-    where: { id: orderId },
+  const existing = await prisma.order.findFirst({
+    where: { id: orderId, shopId },
     include: { items: { orderBy: { position: "asc" } } },
   });
   if (!existing || existing.customerId !== customerId) {
@@ -240,7 +247,7 @@ export async function applyOrderUpdateSync(
       // had turned out to be stale. The scalar update above already took
       // this row's lock, so this follow-up plain update is safe without
       // any further locking of its own.
-      const newSnapshot = await tx.measurementSnapshot.create({ data: validated.defaultSnapshotData });
+      const newSnapshot = await tx.measurementSnapshot.create({ data: { shopId, ...validated.defaultSnapshotData } });
       await tx.order.update({ where: { id: orderId }, data: { defaultMeasurementSnapshotId: newSnapshot.id } });
 
       // Fewer suits: drop the now-unneeded item rows. Their own
@@ -258,7 +265,7 @@ export async function applyOrderUpdateSync(
         if (position <= oldCount) {
           await tx.orderItem.update({
             where: { orderId_position: { orderId, position } },
-            data: updatedOrderItemFields(override, styleOverride, itemMode, itemCoatGarmentSelection),
+            data: updatedOrderItemFields(shopId, override, styleOverride, itemMode, itemCoatGarmentSelection),
           });
         } else {
           // More suits: create the newly-added positions exactly like a
@@ -266,7 +273,7 @@ export async function applyOrderUpdateSync(
           // "what a new suit's row looks like".
           await tx.orderItem.create({
             data: {
-              ...newOrderItemFields(override, styleOverride, itemMode, itemCoatGarmentSelection),
+              ...newOrderItemFields(shopId, override, styleOverride, itemMode, itemCoatGarmentSelection),
               position,
               order: { connect: { id: orderId } },
             },
@@ -278,6 +285,7 @@ export async function applyOrderUpdateSync(
 
       await tx.syncOperationReceipt.create({
         data: {
+          shopId,
           operationId: idempotencyKey,
           operationType: "UPDATE_ORDER",
           targetId: orderId,
@@ -294,7 +302,7 @@ export async function applyOrderUpdateSync(
       // stale by definition (that's exactly what just failed the
       // conditional check) — so Keep Local gets a baseline that is
       // actually current, not the one already known to be wrong.
-      const current = await prisma.order.findUnique({ where: { id: orderId } });
+      const current = await prisma.order.findFirst({ where: { id: orderId, shopId } });
       return { ok: false, reason: "conflict", serverUpdatedAt: (current?.updatedAt ?? existing.updatedAt).toISOString() };
     }
     return { ok: true, updatedAt: outcome.updatedAt.toISOString() };

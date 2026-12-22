@@ -12,6 +12,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { measurementInputSchema } from "@/lib/measurement-value";
 
 // Step 14 extracted the 10 shared decimal fields (+ shalwarPocket) into
@@ -24,10 +25,13 @@ import { measurementInputSchema } from "@/lib/measurement-value";
 
 export async function saveMeasurement(customerId: string, formData: FormData): Promise<void> {
   const session = await requireSession();
+  const shopId = await requireShopId();
 
   // Soft-deleted customers cannot have their measurement added or edited —
-  // same rule Step 3 applies to editing the customer record itself.
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  // same rule Step 3 applies to editing the customer record itself. The
+  // shop scope rides along in the same guard: a customer from another
+  // tenant is simply not found, and takes the identical path.
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     // Step 31: same "no specific page left to return to" fallback as
     // customer-actions.ts's guards — back to S1 Search/Home, not the
@@ -87,7 +91,7 @@ export async function saveMeasurement(customerId: string, formData: FormData): P
   // row, old values gone.
   await prisma.measurement.upsert({
     where: { customerId },
-    create: { customerId, ...measurementData },
+    create: { shopId, customerId, ...measurementData },
     update: measurementData,
   });
 

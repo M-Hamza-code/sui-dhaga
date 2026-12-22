@@ -11,15 +11,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { coatMeasurementInputSchema } from "@/lib/coat-measurement-value";
 import { ALL_COAT_FIELD_KEYS } from "@/lib/coat-measurement-fields";
 
 export async function saveCoatMeasurement(customerId: string, formData: FormData): Promise<void> {
   const session = await requireSession();
+  const shopId = await requireShopId();
 
   // Soft-deleted customers cannot have their measurement added or edited —
   // same rule saveMeasurement already applies.
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     redirect("/dashboard");
   }
@@ -49,7 +51,7 @@ export async function saveCoatMeasurement(customerId: string, formData: FormData
 
   await prisma.coatMeasurement.upsert({
     where: { customerId },
-    create: { customerId, ...coatMeasurementData, updatedById: session.sub },
+    create: { shopId, customerId, ...coatMeasurementData, updatedById: session.sub },
     update: { ...coatMeasurementData, updatedById: session.sub },
   });
 

@@ -52,17 +52,19 @@ export type OrderStatusUpdateResult =
  * the same change succeed instead of reporting a false conflict.
  */
 export async function applyOrderStatusUpdate(
+  /** The tenant this change belongs to — always the SESSION's shop. */
+  shopId: string,
   customerId: string,
   orderId: string,
   rawStatus: unknown,
   baseUpdatedAt?: string
 ): Promise<OrderStatusUpdateResult> {
-  const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  const customer = await prisma.customer.findFirst({ where: { id: customerId, shopId } });
   if (!customer || customer.deletedAt) {
     return { ok: false, reason: "customer-not-found" };
   }
 
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  const order = await prisma.order.findFirst({ where: { id: orderId, shopId } });
   // The order must belong to the customer in the URL/payload — never act
   // on an order just because its id was guessed/reused under a different
   // customer's path. Same rule updateOrderStatus has always enforced.
@@ -79,17 +81,23 @@ export async function applyOrderStatusUpdate(
   }
 
   if (baseUpdatedAt === undefined) {
-    const updated = await prisma.order.update({ where: { id: orderId }, data: { status: rawStatus } });
+    // Scoped updateMany, not update-by-id: a write must never be able
+    // to reach outside the tenant even if the guards above were changed.
+    const unconditional = await prisma.order.updateMany({ where: { id: orderId, shopId }, data: { status: rawStatus } });
+    if (unconditional.count !== 1) {
+      return { ok: false, reason: "order-not-found" };
+    }
+    const updated = await prisma.order.findFirstOrThrow({ where: { id: orderId, shopId } });
     return { ok: true, changed: true, updatedAt: updated.updatedAt.toISOString() };
   }
 
   const conditional = await prisma.order.updateMany({
-    where: { id: orderId, customerId, updatedAt: new Date(baseUpdatedAt) },
+    where: { id: orderId, shopId, customerId, updatedAt: new Date(baseUpdatedAt) },
     data: { status: rawStatus },
   });
 
   if (conditional.count !== 1) {
-    const current = await prisma.order.findUnique({ where: { id: orderId } });
+    const current = await prisma.order.findFirst({ where: { id: orderId, shopId } });
     if (!current) {
       return { ok: false, reason: "order-not-found" };
     }
@@ -101,6 +109,6 @@ export async function applyOrderStatusUpdate(
     return { ok: false, reason: "conflict", serverUpdatedAt: current.updatedAt.toISOString() };
   }
 
-  const updatedOrder = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+  const updatedOrder = await prisma.order.findFirstOrThrow({ where: { id: orderId, shopId } });
   return { ok: true, changed: true, updatedAt: updatedOrder.updatedAt.toISOString() };
 }

@@ -63,7 +63,7 @@ export default async function EditOrderPage({
   const shopId = await requireShopId();
 
   const [data, pocketOptions, pattiOptions, panchaOptions, shopSettings] = await Promise.all([
-    getOrderPrintData(params.customerId, params.orderId),
+    getOrderPrintData(shopId, params.customerId, params.orderId),
     prisma.designOption.findMany({
       where: { shopId, category: "POCKET", isActive: true },
       orderBy: { sortOrder: "asc" },

@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `${ID_FIELD} and ${CUSTOMER_ID_FIELD} are required` }, { status: 400 });
   }
 
-  const result = await applyOrderCreateSync(id, customerId, formData, session.sub);
+  const result = await applyOrderCreateSync(shopId, id, customerId, formData, session.sub);
 
   if (!result.ok) {
     if (result.reason === "customer-not-found") {
