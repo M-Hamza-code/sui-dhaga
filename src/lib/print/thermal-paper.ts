@@ -16,10 +16,26 @@
 export const ROLL_WIDTH_MM = 80;
 
 /**
- * What the head can actually burn: 576 dots at 203 dpi. Content wider
- * than this is not clipped by the driver — it is simply never printed.
+ * What the head can actually burn: 576 dots at 203 dpi, measured from
+ * the LEFT edge of the page. Content past this is not clipped by the
+ * driver — it is simply never printed, which is why the slip must be
+ * left-aligned in the page rather than centred. Centring it in the
+ * 80mm page put it at 4-76mm and silently lost the last 4mm down the
+ * right-hand side, taking the Urdu labels with it.
  */
 export const PRINTABLE_WIDTH_MM = 72;
+
+/**
+ * The width the slip is actually laid out at — PRINTABLE_WIDTH_MM less
+ * a margin for the roll not sitting perfectly square in its guides.
+ *
+ * Kept a few millimetres inside the head's reach on purpose: a slip
+ * that is slightly narrow looks fine, a slip that runs one millimetre
+ * past the last dot loses a word. printable-frame.tsx must spell this
+ * same number as a Tailwind literal (`print:w-[68mm]`) because
+ * arbitrary values cannot be computed — change both together.
+ */
+export const CONTENT_WIDTH_MM = 68;
 
 /** Head resolution, for the ESC/POS raster path (see escpos.ts). */
 export const PRINTER_DPI = 203;

@@ -107,7 +107,7 @@ async function waitUntilReady(timeoutMs = 90000) {
 const MEASURE_SCRIPT = `
 document.fonts.ready.then(() => setTimeout(() => {
   const mm = (px) => (px / 96) * 25.4;
-  const root = document.querySelector('[class*="print:w-[72mm]"]');
+  const root = document.querySelector('[class*="print:w-[68mm]"]');
   const out = { found: !!root };
   if (root) {
     const rr = root.getBoundingClientRect();
@@ -381,7 +381,7 @@ try {
   console.log("1. Print CSS: 72mm printable width, zero margins, no page size (driver's roll paper defines the page)");
   for (const [name, dom] of [["Work Order", woDom], ["Receipt", rcDom]]) {
     check(`${name}: @page margin is zeroed (no 14mm/8mm sheet margin)`, /@page\s*\{\s*margin:\s*0;?\s*\}/.test(dom));
-    check(`${name}: print container is exactly 72mm wide`, dom.includes("print:w-[72mm]"));
+    check(`${name}: print container is exactly 68mm wide`, dom.includes("print:w-[68mm]"));
     check(`${name}: no @page size declared (no fixed or dynamic page height)`, !PAGE_SIZE_RULE.test(dom));
     check(`${name}: no leftover page-height hook (#thermal-page-size / data-print-root)`, !dom.includes("thermal-page-size") && !dom.includes("data-print-root"));
     check(`${name}: no fixed-height aspect-ratio box`, !dom.includes("aspect-["));

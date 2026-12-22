@@ -71,7 +71,7 @@ export function PrintableFrame({
           own printable zone), narrow it here and nowhere else — but note
           that test-upgrade-thermal-print.mjs asserts this exact literal
           class, so change the test's expectation in the same pass. */}
-      <div className={`mx-auto p-6 print:mx-auto print:w-[72mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
+      <div className={`mx-auto p-6 print:mx-0 print:w-[68mm] print:max-w-none print:p-0 ${wide ? "max-w-5xl" : "max-w-2xl"}`}>
         <div className="mb-4 flex flex-wrap items-start justify-end gap-3 print:hidden">
           {actions}
           <PrintButton label={printLabel} />

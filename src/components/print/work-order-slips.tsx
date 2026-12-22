@@ -72,7 +72,7 @@ export function WorkOrderSlips({
           // by moving the ENTIRE slip to page two and feeding page one
           // out blank. Without it, the worst case is a slip that
           // continues onto the next page — still printed, still usable.
-          className="mx-auto w-[72.2mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
+          className="mx-auto w-[68mm] rounded-sm border border-rule bg-card print:mx-0 print:w-full print:break-after-page print:last:break-after-auto print:rounded-none print:border-2 print:border-black"
         >
           <WorkOrderSlip
             slip={slip}
