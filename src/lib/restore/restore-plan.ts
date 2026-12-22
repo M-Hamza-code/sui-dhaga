@@ -109,7 +109,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
 
-export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAttemptId: string): Promise<RestorePlan> {
+export async function buildRestorePlan(shopId: string, envelope: ParsedBackupEnvelope, restoreAttemptId: string): Promise<RestorePlan> {
   const imports: ImportCandidate[] = [];
   const conflicts: ConflictCandidate[] = [];
   const quarantined: QuarantinedRecord[] = [];
@@ -130,7 +130,9 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── Users — reference only, never written ──────────────────────────
-  const validUserIds = new Set((await prisma.user.findMany({ select: { id: true } })).map((u) => u.id));
+  // Users of THIS shop only: a createdById pointing at another
+  // tenant's user must be treated as unknown, not silently honoured.
+  const validUserIds = new Set((await prisma.user.findMany({ where: { shopId }, select: { id: true } })).map((u) => u.id));
   function resolveCreatorRef(id: unknown): string | null {
     if (typeof id !== "string" || !id) return null;
     if (validUserIds.has(id)) return id;
@@ -141,7 +143,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   // ── DesignOption — structural slot keyed by (category, code) ───────
   const designOptionIdRemap: Record<string, string> = {};
   const designOptionIdByBackupId = new Map<string, string>();
-  const existingDesignOptions = await prisma.designOption.findMany();
+  const existingDesignOptions = await prisma.designOption.findMany({ where: { shopId } });
   const designOptionByNaturalKey = new Map(existingDesignOptions.map((d) => [`${d.category}:${d.code}`, d]));
   const designOptionById = new Map(existingDesignOptions.map((d) => [d.id, d]));
 
@@ -212,7 +214,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── ShopSettings — singleton ────────────────────────────────────────
-  const existingSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const existingSettings = await prisma.shopSettings.findUnique({ where: { shopId } });
   const backupSettingsRow = envelope.data.shopSettings[0];
   if (isRecord(backupSettingsRow)) {
     if (!existingSettings) {
@@ -259,7 +261,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── Customer — identity by id; business key customerCode ───────────
-  const existingCustomers = await prisma.customer.findMany();
+  const existingCustomers = await prisma.customer.findMany({ where: { shopId } });
   const existingCustomersById = new Map(existingCustomers.map((c) => [c.id, c]));
   const existingCustomerCodeToId = new Map(existingCustomers.map((c) => [c.customerCode, c.id]));
   const quarantinedCustomerIds = new Set<string>();
@@ -337,7 +339,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── Measurement — structural 1:1 slot keyed by customerId ──────────
-  const existingMeasurements = await prisma.measurement.findMany();
+  const existingMeasurements = await prisma.measurement.findMany({ where: { shopId } });
   const measurementByCustomerId = new Map(existingMeasurements.map((m) => [m.customerId, m]));
   const MEASUREMENT_FIELDS: { field: string; kind: FieldKind }[] = [
     { field: "length", kind: "decimal" },
@@ -420,7 +422,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── CoatMeasurement — same shape, independent of Measurement ───────
-  const existingCoatMeasurements = await prisma.coatMeasurement.findMany();
+  const existingCoatMeasurements = await prisma.coatMeasurement.findMany({ where: { shopId } });
   const coatMeasurementByCustomerId = new Map(existingCoatMeasurements.map((m) => [m.customerId, m]));
   const COAT_MEASUREMENT_FIELDS: { field: string; kind: FieldKind }[] = [
     "coatLength",
@@ -492,7 +494,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── MeasurementSnapshot — identity by id only; immutable once written ─
-  const existingSnapshotIds = new Set((await prisma.measurementSnapshot.findMany({ select: { id: true } })).map((s) => s.id));
+  const existingSnapshotIds = new Set((await prisma.measurementSnapshot.findMany({ where: { shopId }, select: { id: true } })).map((s) => s.id));
   const importedSnapshotIds = new Set<string>();
   const SNAPSHOT_SCALAR_FIELDS = [
     "length",
@@ -557,7 +559,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── Order — identity by id; business key orderNumber ────────────────
-  const existingOrders = await prisma.order.findMany();
+  const existingOrders = await prisma.order.findMany({ where: { shopId } });
   const existingOrdersById = new Map(existingOrders.map((o) => [o.id, o]));
   const existingOrderNumberToId = new Map(existingOrders.map((o) => [o.orderNumber, o.id]));
   const quarantinedOrderIds = new Set<string>();
@@ -660,7 +662,7 @@ export async function buildRestorePlan(envelope: ParsedBackupEnvelope, restoreAt
   }
 
   // ── OrderItem — structural slot keyed by (orderId, position) ───────
-  const existingOrderItems = await prisma.orderItem.findMany();
+  const existingOrderItems = await prisma.orderItem.findMany({ where: { shopId } });
   const orderItemByKey = new Map(existingOrderItems.map((i) => [`${i.orderId}:${i.position}`, i]));
   const ORDER_ITEM_FIELDS: { field: string; kind: FieldKind }[] = [
     { field: "suitType", kind: "str" },

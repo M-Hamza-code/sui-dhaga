@@ -16,6 +16,7 @@
 // (backup-download.ts) never touches the database at all.
 
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { prisma } from "@/lib/prisma";
 import { toCsv } from "@/lib/csv";
 import { en } from "@/lib/locale";
@@ -24,21 +25,23 @@ import { buildFullBackupContent } from "@/lib/backup-content";
 /**
  * Full JSON backup of every persisted business record (Part 2/3). The
  * actual data-building logic lives in backup-content.ts's
- * buildFullBackupContent() now (also reused by the restore engine's own
+ * buildFullBackupContent(shopId) now (also reused by the restore engine's own
  * pre-restore safety backup) — this function's own job is strictly the
  * authorization check plus being the Server Action the download button
  * calls.
  */
 export async function generateFullBackup(): Promise<string> {
+  const shopId = await requireShopId();
   await requireSession();
-  return buildFullBackupContent();
+  return buildFullBackupContent(shopId);
 }
 
 /** Every Customer record — active and soft-deleted alike; see the Step 19 report for why. */
 export async function generateCustomersCsv(): Promise<string> {
+  const shopId = await requireShopId();
   await requireSession();
 
-  const customers = await prisma.customer.findMany({ orderBy: { createdAt: "asc" } });
+  const customers = await prisma.customer.findMany({ where: { shopId }, orderBy: { createdAt: "asc" } });
 
   const header = ["Customer Code", "Name", "Primary Phone", "Secondary Phone", "Address", "Created At", "Deleted"];
   const rows = customers.map((c) => [
@@ -56,9 +59,11 @@ export async function generateCustomersCsv(): Promise<string> {
 
 /** Every Order record, including orders belonging to a since-soft-deleted customer. */
 export async function generateOrdersCsv(): Promise<string> {
+  const shopId = await requireShopId();
   await requireSession();
 
   const orders = await prisma.order.findMany({
+    where: { shopId },
     orderBy: { orderNumber: "asc" },
     include: { customer: true, _count: { select: { items: true } } },
   });

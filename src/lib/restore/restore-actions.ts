@@ -36,6 +36,20 @@ import type { ApplyRestoreResult, PlanRestoreResult, RestoreModelName } from "./
 export async function planRestoreFromUpload(restoreAttemptId: string): Promise<PlanRestoreResult> {
   const session = await requireAdminSession();
 
+  // Multi-tenancy — the attempt's OWN shop drives the whole restore, not
+  // the caller's. The two must agree: an admin may only resume an
+  // attempt belonging to their own shop, and once that is established
+  // every read and write below is keyed off the attempt's tenant, so a
+  // restore can never reach past the shop that uploaded the file.
+  const attempt = await prisma.restoreAttempt.findUnique({
+    where: { id: restoreAttemptId },
+    select: { shopId: true },
+  });
+  if (!attempt || attempt.shopId !== session.shopId) {
+    return { ok: false, error: "This restore does not belong to your shop." };
+  }
+  const shopId = attempt.shopId;
+
   const uploadPath = uploadPathFor(restoreAttemptId);
   let bytes: Buffer;
   try {
@@ -63,7 +77,7 @@ export async function planRestoreFromUpload(restoreAttemptId: string): Promise<P
     },
   });
 
-  const plan = await buildRestorePlan(validated.envelope, restoreAttemptId);
+  const plan = await buildRestorePlan(shopId, validated.envelope, restoreAttemptId);
 
   await prisma.restoreAttempt.update({
     where: { id: restoreAttemptId },
@@ -94,7 +108,21 @@ export async function planRestoreFromUpload(restoreAttemptId: string): Promise<P
  * offline devices detect this on their next pull (see initial-sync.ts).
  */
 export async function applyRestoreAttempt(restoreAttemptId: string, decisions: Record<string, ConflictDecision>): Promise<ApplyRestoreResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  // Multi-tenancy — the attempt's OWN shop drives the whole restore, not
+  // the caller's. The two must agree: an admin may only resume an
+  // attempt belonging to their own shop, and once that is established
+  // every read and write below is keyed off the attempt's tenant, so a
+  // restore can never reach past the shop that uploaded the file.
+  const attempt = await prisma.restoreAttempt.findUnique({
+    where: { id: restoreAttemptId },
+    select: { shopId: true },
+  });
+  if (!attempt || attempt.shopId !== session.shopId) {
+    return { ok: false, error: "This restore does not belong to your shop." };
+  }
+  const shopId = attempt.shopId;
 
   const uploadPath = uploadPathFor(restoreAttemptId);
   let bytes: Buffer;
@@ -113,7 +141,7 @@ export async function applyRestoreAttempt(restoreAttemptId: string, decisions: R
 
   let safetyBackupPath: string;
   try {
-    safetyBackupPath = await takeSafetyBackup(restoreAttemptId);
+    safetyBackupPath = await takeSafetyBackup(shopId, restoreAttemptId);
   } catch (err) {
     const message = `Could not write the pre-restore safety backup — aborting before any write. ${err instanceof Error ? err.message : String(err)}`;
     await prisma.restoreAttempt.update({ where: { id: restoreAttemptId }, data: { status: "FAILED", errorMessage: message } });
@@ -121,11 +149,11 @@ export async function applyRestoreAttempt(restoreAttemptId: string, decisions: R
   }
   await prisma.restoreAttempt.update({ where: { id: restoreAttemptId }, data: { safetyBackupPath } });
 
-  const plan = await buildRestorePlan(validated.envelope, restoreAttemptId);
+  const plan = await buildRestorePlan(shopId, validated.envelope, restoreAttemptId);
 
   let importedCounts: Record<RestoreModelName, number>;
   try {
-    const result = await applyOperationA(plan.imports);
+    const result = await applyOperationA(shopId, plan.imports);
     importedCounts = result.created;
   } catch (err) {
     const message = `Operation A failed and was fully rolled back — no partial import was left behind. ${err instanceof Error ? err.message : String(err)}`;
@@ -143,7 +171,7 @@ export async function applyRestoreAttempt(restoreAttemptId: string, decisions: R
       skippedConflicts++;
       continue;
     }
-    const result = await applyConflictResolution(conflict, decision);
+    const result = await applyConflictResolution(shopId, conflict, decision);
     if (result.ok) {
       appliedConflicts++;
     } else {
@@ -152,12 +180,12 @@ export async function applyRestoreAttempt(restoreAttemptId: string, decisions: R
   }
 
   const settings = await prisma.shopSettings.upsert({
-    where: { singleton: true },
-    create: { singleton: true, name: "Sui Dhaga", phone: "", restoreGeneration: 1 },
+    where: { shopId },
+    create: { shopId, name: "Sui Dhaga", phone: "", restoreGeneration: 1 },
     update: { restoreGeneration: { increment: 1 } },
   });
 
-  const consistencyIssues = await verifyPostRestoreConsistency({ safetyBackupPath, expectedRestoreGeneration: settings.restoreGeneration });
+  const consistencyIssues = await verifyPostRestoreConsistency(shopId, { safetyBackupPath, expectedRestoreGeneration: settings.restoreGeneration });
 
   await prisma.restoreAttempt.update({
     where: { id: restoreAttemptId },

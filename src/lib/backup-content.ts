@@ -24,21 +24,21 @@ const BACKUP_VERSION = 1;
  * generateFullBackup() (backup-actions.ts) is the only path reachable
  * from the browser, and it is what adds the check this function omits.
  */
-export async function buildFullBackupContent(): Promise<string> {
+export async function buildFullBackupContent(shopId: string): Promise<string> {
   const [users, customers, measurements, coatMeasurements, orders, orderItems, measurementSnapshots, designOptions, shopSettings] =
     await Promise.all([
       // Never passwordHash — id/name/email/createdAt only, kept solely so
       // the *ById relations below stay meaningful (who created/updated
       // what), not as an account list.
-      prisma.user.findMany({ select: { id: true, name: true, email: true, createdAt: true } }),
-      prisma.customer.findMany({ orderBy: { createdAt: "asc" } }),
-      prisma.measurement.findMany(),
-      prisma.coatMeasurement.findMany(),
-      prisma.order.findMany({ orderBy: { orderNumber: "asc" } }),
-      prisma.orderItem.findMany({ orderBy: [{ orderId: "asc" }, { position: "asc" }] }),
-      prisma.measurementSnapshot.findMany(),
-      prisma.designOption.findMany({ orderBy: [{ category: "asc" }, { sortOrder: "asc" }] }),
-      prisma.shopSettings.findMany(),
+      prisma.user.findMany({ where: { shopId }, select: { id: true, name: true, email: true, createdAt: true } }),
+      prisma.customer.findMany({ where: { shopId }, orderBy: { createdAt: "asc" } }),
+      prisma.measurement.findMany({ where: { shopId } }),
+      prisma.coatMeasurement.findMany({ where: { shopId } }),
+      prisma.order.findMany({ where: { shopId }, orderBy: { orderNumber: "asc" } }),
+      prisma.orderItem.findMany({ where: { shopId }, orderBy: [{ orderId: "asc" }, { position: "asc" }] }),
+      prisma.measurementSnapshot.findMany({ where: { shopId } }),
+      prisma.designOption.findMany({ where: { shopId }, orderBy: [{ category: "asc" }, { sortOrder: "asc" }] }),
+      prisma.shopSettings.findMany({ where: { shopId } }),
     ]);
 
   const backup = {

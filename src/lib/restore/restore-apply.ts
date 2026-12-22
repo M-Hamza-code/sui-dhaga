@@ -42,8 +42,12 @@ const SAFETY_BACKUP_DIR = path.join(process.cwd(), "var", "restore-safety-backup
  * own "deployment blockers" section — this is flagged there, not hidden
  * here.
  */
-export async function takeSafetyBackup(restoreAttemptId: string): Promise<string> {
-  const content = await buildFullBackupContent();
+export async function takeSafetyBackup(shopId: string, restoreAttemptId: string): Promise<string> {
+  // The safety backup covers only the shop being restored — it is what
+  // gets rolled back to, so it must match exactly what the restore can
+  // touch. A platform-wide dump here would invite restoring one shop's
+  // mistake over every other tenant's data.
+  const content = await buildFullBackupContent(shopId);
   await fs.mkdir(SAFETY_BACKUP_DIR, { recursive: true });
   const finalPath = path.join(SAFETY_BACKUP_DIR, `${restoreAttemptId}.json`);
   const tmpPath = `${finalPath}.tmp`;
@@ -59,12 +63,13 @@ function toDate(v: unknown): Date | null {
 }
 
 /** Converts one ImportCandidate's plain data bag into the exact Prisma create call for its model. Every date-like field is explicitly converted (never left as a plain string for Prisma to maybe-coerce) — this is also where each model's original createdAt/updatedAt from the backup is explicitly preserved, since passing a value at create time overrides @default(now())/@updatedAt (same create-vs-update override semantic already relied on elsewhere in this codebase — see order-build.ts). */
-async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidate): Promise<void> {
+async function createOne(tx: Prisma.TransactionClient, shopId: string, candidate: ImportCandidate): Promise<void> {
   const d = candidate.data;
   switch (candidate.model) {
     case "customers":
       await tx.customer.create({
         data: {
+          shopId,
           id: d.id as string,
           customerCode: d.customerCode as string,
           name: d.name as string,
@@ -81,6 +86,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "measurements":
       await tx.measurement.create({
         data: {
+          shopId,
           id: d.id as string,
           customerId: d.customerId as string,
           length: d.length as string | null,
@@ -105,6 +111,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "coatMeasurements":
       await tx.coatMeasurement.create({
         data: {
+          shopId,
           id: d.id as string,
           customerId: d.customerId as string,
           coatLength: d.coatLength as string | null,
@@ -137,6 +144,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "measurementSnapshots":
       await tx.measurementSnapshot.create({
         data: {
+          shopId,
           id: d.id as string,
           length: d.length as string | null,
           shoulder: d.shoulder as string | null,
@@ -181,6 +189,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "orders":
       await tx.order.create({
         data: {
+          shopId,
           id: d.id as string,
           orderNumber: d.orderNumber as string,
           customerId: d.customerId as string,
@@ -213,6 +222,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "orderItems":
       await tx.orderItem.create({
         data: {
+          shopId,
           id: d.id as string,
           orderId: d.orderId as string,
           position: d.position as number,
@@ -234,6 +244,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "designOptions":
       await tx.designOption.create({
         data: {
+          shopId,
           id: d.id as string,
           category: d.category as never,
           code: d.code as string,
@@ -246,7 +257,7 @@ async function createOne(tx: Prisma.TransactionClient, candidate: ImportCandidat
     case "shopSettings":
       await tx.shopSettings.create({
         data: {
-          singleton: true,
+          shopId,
           name: d.name as string,
           phone: d.phone as string,
           address: (d.address as string | null) ?? null,
@@ -285,7 +296,7 @@ export interface OperationAResult {
  * needed on top of it (a crash before COMMIT leaves the database
  * exactly as it was before this function was ever called).
  */
-export async function applyOperationA(imports: ImportCandidate[]): Promise<OperationAResult> {
+export async function applyOperationA(shopId: string, imports: ImportCandidate[]): Promise<OperationAResult> {
   const created: Record<RestoreModelName, number> = {
     customers: 0,
     measurements: 0,
@@ -304,7 +315,7 @@ export async function applyOperationA(imports: ImportCandidate[]): Promise<Opera
     async (tx) => {
       for (const model of IMPORT_ORDER) {
         for (const candidate of byModel.get(model)!) {
-          await createOne(tx, candidate);
+          await createOne(tx, shopId, candidate);
           created[model]++;
         }
       }
@@ -330,7 +341,12 @@ export type ApplyConflictResult = { ok: true } | { ok: false; reason: "stale-pla
  * updatedAt column — see restore-plan.ts's header comment), which uses
  * a plain update instead.
  */
-export async function applyConflictResolution(conflict: ConflictCandidate, decision: ConflictDecision): Promise<ApplyConflictResult> {
+export async function applyConflictResolution(
+  /** The tenant being restored. Every conditional update below carries it, so a restore can only ever rewrite its own shop's rows. */
+  shopId: string,
+  conflict: ConflictCandidate,
+  decision: ConflictDecision,
+): Promise<ApplyConflictResult> {
   if (decision === "keep-current") {
     return { ok: true };
   }
@@ -348,31 +364,32 @@ export async function applyConflictResolution(conflict: ConflictCandidate, decis
 
   switch (conflict.model) {
     case "customers": {
-      const result = await prisma.customer.updateMany({ where: { id: conflict.key, updatedAt: new Date(conflict.currentVersion) }, data });
+      const result = await prisma.customer.updateMany({ where: { id: conflict.key, shopId, updatedAt: new Date(conflict.currentVersion) }, data });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "orders": {
-      const result = await prisma.order.updateMany({ where: { id: conflict.key, updatedAt: new Date(conflict.currentVersion) }, data });
+      const result = await prisma.order.updateMany({ where: { id: conflict.key, shopId, updatedAt: new Date(conflict.currentVersion) }, data });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "measurements": {
-      const result = await prisma.measurement.updateMany({ where: { customerId: conflict.key, updatedAt: new Date(conflict.currentVersion) }, data });
+      const result = await prisma.measurement.updateMany({ where: { customerId: conflict.key, shopId, updatedAt: new Date(conflict.currentVersion) }, data });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "coatMeasurements": {
-      const result = await prisma.coatMeasurement.updateMany({ where: { customerId: conflict.key, updatedAt: new Date(conflict.currentVersion) }, data });
+      const result = await prisma.coatMeasurement.updateMany({ where: { customerId: conflict.key, shopId, updatedAt: new Date(conflict.currentVersion) }, data });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "orderItems": {
       const [orderId, positionStr] = conflict.key.split(":");
       const result = await prisma.orderItem.updateMany({
-        where: { orderId, position: Number(positionStr), updatedAt: new Date(conflict.currentVersion) },
+        where: {
+          shopId, orderId, position: Number(positionStr), updatedAt: new Date(conflict.currentVersion) },
         data,
       });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "shopSettings": {
-      const result = await prisma.shopSettings.updateMany({ where: { singleton: true, updatedAt: new Date(conflict.currentVersion) }, data });
+      const result = await prisma.shopSettings.updateMany({ where: { shopId, updatedAt: new Date(conflict.currentVersion) }, data });
       return result.count === 1 ? { ok: true } : { ok: false, reason: "stale-plan" };
     }
     case "designOptions": {
@@ -401,6 +418,7 @@ export async function applyConflictResolution(conflict: ConflictCandidate, decis
 
       const result = await prisma.designOption.updateMany({
         where: {
+          shopId,
           id: cv.id,
           category: category as never,
           code,

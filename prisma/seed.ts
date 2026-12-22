@@ -23,6 +23,23 @@ const prisma = new PrismaClient();
  */
 
 async function main() {
+  // ── 0. The shop this seed belongs to ──────────────────────────────────
+  // Multi-tenancy: the admin account and every design option now belong
+  // to a shop. SEED_SHOP_SLUG lets a second shop be provisioned with the
+  // same script; omitted, it targets the original shop the multi-tenancy
+  // migration created, so an existing install re-seeds exactly as before.
+  const shopSlug = process.env.SEED_SHOP_SLUG || "sui-dhaga";
+  const shop = await prisma.shop.upsert({
+    where: { slug: shopSlug },
+    update: {},
+    create: {
+      slug: shopSlug,
+      codePrefix: process.env.SEED_SHOP_CODE_PREFIX || "SD",
+      name: process.env.SEED_SHOP_NAME || "Sui Dhaga",
+    },
+  });
+  console.log(`✔ Shop ready: ${shop.name} (${shop.slug})`);
+
   // ── 1. Single admin account ───────────────────────────────────────────
   const adminEmail = process.env.SEED_ADMIN_EMAIL;
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
@@ -43,6 +60,7 @@ async function main() {
       name: "Sui Dhaga Admin",
       email: adminEmail,
       passwordHash,
+      shopId: shop.id,
     },
   });
 
@@ -83,13 +101,15 @@ async function main() {
   for (const option of pocketOptions) {
     await prisma.designOption.upsert({
       where: {
-        category_code: {
+        shopId_category_code: {
+          shopId: shop.id,
           category: DesignOptionCategory.POCKET,
           code: option.code,
         },
       },
       update: { label: option.label, sortOrder: option.sortOrder },
       create: {
+        shopId: shop.id,
         category: DesignOptionCategory.POCKET,
         ...option,
       },
@@ -99,13 +119,15 @@ async function main() {
   for (const option of pattiOptions) {
     await prisma.designOption.upsert({
       where: {
-        category_code: {
+        shopId_category_code: {
+          shopId: shop.id,
           category: DesignOptionCategory.PATTI,
           code: option.code,
         },
       },
       update: { label: option.label, sortOrder: option.sortOrder },
       create: {
+        shopId: shop.id,
         category: DesignOptionCategory.PATTI,
         ...option,
       },
@@ -115,13 +137,15 @@ async function main() {
   for (const option of panchaOptions) {
     await prisma.designOption.upsert({
       where: {
-        category_code: {
+        shopId_category_code: {
+          shopId: shop.id,
           category: DesignOptionCategory.PANCHA,
           code: option.code,
         },
       },
       update: { label: option.label, sortOrder: option.sortOrder },
       create: {
+        shopId: shop.id,
         category: DesignOptionCategory.PANCHA,
         ...option,
       },
