@@ -272,13 +272,14 @@ export async function readCustomerDetailLocally(customerId: string): Promise<Loc
 
 // ── 3. Order list + order details ────────────────────────────────────────
 
-export type OrderBoardTab = "all" | "new" | "overdue" | "due-today" | "ready" | "outstanding" | "delivered";
+export type OrderBoardTab = "all" | "new" | "overdue" | "due-today" | "stitching" | "ready" | "outstanding" | "delivered";
 
 export interface LocalOrderBoardCounts {
   all: number;
   new: number;
   overdue: number;
   dueToday: number;
+  stitching: number;
   ready: number;
   outstanding: number;
   delivered: number;
@@ -294,10 +295,11 @@ export async function readOrderBoardCountsLocally(): Promise<LocalOrderBoardCoun
   const endIso = end.toISOString();
 
   const orders = await db.orders.toArray();
-  const counts: LocalOrderBoardCounts = { all: 0, new: 0, overdue: 0, dueToday: 0, ready: 0, outstanding: 0, delivered: 0 };
+  const counts: LocalOrderBoardCounts = { all: 0, new: 0, overdue: 0, dueToday: 0, stitching: 0, ready: 0, outstanding: 0, delivered: 0 };
   for (const o of orders) {
     counts.all++;
     if (o.status === "NEW") counts.new++;
+    if (o.status === "STITCHING") counts.stitching++;
     if (o.status === "READY") counts.ready++;
     if (o.status === "DELIVERED") counts.delivered++;
     const notDelivered = o.status !== "DELIVERED";
@@ -340,6 +342,8 @@ export async function readOrdersByTabLocally(tab: OrderBoardTab): Promise<LocalO
         return o.status !== "DELIVERED" && o.deliveryDate !== null && o.deliveryDate < startIso;
       case "due-today":
         return o.status !== "DELIVERED" && o.deliveryDate !== null && o.deliveryDate >= startIso && o.deliveryDate < endIso;
+      case "stitching":
+        return o.status === "STITCHING";
       case "ready":
         return o.status === "READY";
       case "outstanding":

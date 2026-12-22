@@ -30,6 +30,7 @@ const TABS: { tab: OrderBoardTab; label: string }[] = [
   { tab: "new", label: en.orderBoard.tabNew },
   { tab: "overdue", label: en.search.overdue },
   { tab: "due-today", label: en.search.dueToday },
+  { tab: "stitching", label: en.orderBoard.tabStitching },
   { tab: "ready", label: en.orderBoard.tabReady },
   { tab: "outstanding", label: en.orderBoard.tabOutstanding },
   { tab: "delivered", label: en.orderBoard.tabDelivered },
@@ -75,6 +76,8 @@ export function OrderBoardView() {
         return counts.overdue;
       case "due-today":
         return counts.dueToday;
+      case "stitching":
+        return counts.stitching;
       case "ready":
         return counts.ready;
       case "outstanding":

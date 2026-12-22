@@ -9,7 +9,7 @@ import { getTodayRange } from "@/lib/date-range";
 import { en } from "@/lib/locale";
 import type { Metadata } from "next";
 
-type Tab = "all" | "new" | "overdue" | "due-today" | "ready" | "outstanding" | "delivered";
+type Tab = "all" | "new" | "overdue" | "due-today" | "stitching" | "ready" | "outstanding" | "delivered";
 // Step 47 — "outstanding" added as a 4th recognized value so the
 // Dashboard's Outstanding stat card has somewhere safe to link to. It is
 // deliberately NOT part of the default-tab-selection fallback below (see
@@ -29,7 +29,9 @@ type Tab = "all" | "new" | "overdue" | "due-today" | "ready" | "outstanding" | "
 // Like "outstanding"/"new"/"delivered" before it, this is deliberately
 // NOT part of the default-tab fallback below — visiting /orders with no
 // ?tab= param behaves exactly as it did before this tab existed.
-const TABS: Tab[] = ["all", "new", "overdue", "due-today", "ready", "outstanding", "delivered"];
+// "stitching" is the STITCHING status's own tab, added the same way as
+// "new"/"delivered" — not part of the default-tab fallback either.
+const TABS: Tab[] = ["all", "new", "overdue", "due-today", "stitching", "ready", "outstanding", "delivered"];
 
 // Page title for the browser tab / history entry (and, on the print
 // routes, the browser's own printed page header). The root layout's
@@ -66,7 +68,7 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
   // Cheap counts for every tab up front — used both to pick a sensible
   // default tab and to show a count badge on each tab, without fetching
   // full row data for tabs that aren't even showing.
-  const [allCount, newCount, overdueCount, dueTodayCount, readyCount, outstandingCount, deliveredCount] = await Promise.all([
+  const [allCount, newCount, overdueCount, dueTodayCount, stitchingCount, readyCount, outstandingCount, deliveredCount] = await Promise.all([
     // No where-clause at all — this is the whole table, which is exactly
     // what the "All" tab means.
     prisma.order.count(),
@@ -75,6 +77,7 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
     prisma.order.count({ where: { status: "NEW" } }),
     prisma.order.count({ where: { deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } } }),
     prisma.order.count({ where: { deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } } }),
+    prisma.order.count({ where: { status: "STITCHING" } }),
     prisma.order.count({ where: { status: "READY" } }),
     // Step 47 — same where-clause as the Dashboard's own Outstanding
     // aggregate (src/app/overview/page.tsx), so this tab's contents
@@ -109,6 +112,8 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
         ? { deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" as const } }
         : activeTab === "due-today"
           ? { deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" as const } }
+          : activeTab === "stitching"
+          ? { status: "STITCHING" as const }
           : activeTab === "outstanding"
             ? { balanceAmount: { gt: 0 }, status: { not: "DELIVERED" as const } }
             : activeTab === "delivered"
@@ -139,6 +144,8 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
         ? en.orderBoard.emptyOverdueTitle
         : activeTab === "due-today"
           ? en.orderBoard.emptyDueTodayTitle
+          : activeTab === "stitching"
+          ? en.orderBoard.emptyStitchingTitle
           : activeTab === "outstanding"
             ? en.orderBoard.emptyOutstandingTitle
             : activeTab === "delivered"
@@ -157,6 +164,7 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
           <TabLink tab="new" activeTab={activeTab} label={en.orderBoard.tabNew} count={newCount} tone="neutral" />
           <TabLink tab="overdue" activeTab={activeTab} label={en.search.overdue} count={overdueCount} tone="attention" />
           <TabLink tab="due-today" activeTab={activeTab} label={en.search.dueToday} count={dueTodayCount} tone="neutral" />
+          <TabLink tab="stitching" activeTab={activeTab} label={en.orderBoard.tabStitching} count={stitchingCount} tone="neutral" />
           <TabLink tab="ready" activeTab={activeTab} label={en.orderBoard.tabReady} count={readyCount} tone="success" />
           <TabLink tab="outstanding" activeTab={activeTab} label={en.orderBoard.tabOutstanding} count={outstandingCount} tone="attention" />
           <TabLink tab="delivered" activeTab={activeTab} label={en.orderBoard.tabDelivered} count={deliveredCount} tone="success" />

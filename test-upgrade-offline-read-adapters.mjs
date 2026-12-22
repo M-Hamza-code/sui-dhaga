@@ -323,6 +323,7 @@ try {
   check("new = 1 (order1)", boardCounts.new === 1);
   check("overdue = 1 (order2)", boardCounts.overdue === 1);
   check("dueToday = 1 (order1)", boardCounts.dueToday === 1);
+  check("stitching = 1 (order2)", boardCounts.stitching === 1);
   check("ready = 1 (order3)", boardCounts.ready === 1);
   check("outstanding = 2 (order1 + order3, order4 excluded as delivered)", boardCounts.outstanding === 2);
   check("delivered = 1 (order4)", boardCounts.delivered === 1);
@@ -336,6 +337,8 @@ try {
   check("order1 (has a delivery date) sorts before order3 (null, nulls last)", outstandingTab[0].id === order1.id);
   const allTab = await readOrdersByTabLocally("all");
   check("all tab returns every order with no filter", allTab.length === 4);
+  const stitchingTab = await readOrdersByTabLocally("stitching");
+  check("stitching tab returns only order2", stitchingTab.length === 1 && stitchingTab[0].id === order2.id);
   const deliveredTab = await readOrdersByTabLocally("delivered");
   check("delivered tab returns only order4", deliveredTab.length === 1 && deliveredTab[0].id === order4Delivered.id);
   check("delivered tab row resolves customer name/phone", deliveredTab[0].customerName === cust1.name && deliveredTab[0].customerPhonePrimary === cust1.phonePrimary);
