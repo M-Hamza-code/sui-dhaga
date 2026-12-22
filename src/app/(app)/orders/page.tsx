@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -62,6 +63,7 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
   if (!session) {
     return null;
   }
+  const shopId = await requireShopId();
 
   const { start: todayStart, end: todayEnd } = getTodayRange();
 
@@ -69,23 +71,23 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
   // default tab and to show a count badge on each tab, without fetching
   // full row data for tabs that aren't even showing.
   const [allCount, newCount, overdueCount, dueTodayCount, stitchingCount, readyCount, outstandingCount, deliveredCount] = await Promise.all([
-    // No where-clause at all — this is the whole table, which is exactly
-    // what the "All" tab means.
-    prisma.order.count(),
+    // "All" means every order IN THIS SHOP — the tab's own meaning is
+    // unchanged, the table is simply no longer the whole table.
+    prisma.order.count({ where: { shopId } }),
     // Step 50 — exact same status/database value as everywhere else
     // (order-options.ts's OrderStatus enum) — no new status introduced.
-    prisma.order.count({ where: { status: "NEW" } }),
-    prisma.order.count({ where: { deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } } }),
-    prisma.order.count({ where: { deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } } }),
-    prisma.order.count({ where: { status: "STITCHING" } }),
-    prisma.order.count({ where: { status: "READY" } }),
+    prisma.order.count({ where: { shopId, status: "NEW" } }),
+    prisma.order.count({ where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } } }),
+    prisma.order.count({ where: { shopId, deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } } }),
+    prisma.order.count({ where: { shopId, status: "STITCHING" } }),
+    prisma.order.count({ where: { shopId, status: "READY" } }),
     // Step 47 — same where-clause as the Dashboard's own Outstanding
     // aggregate (src/app/overview/page.tsx), so this tab's contents
     // always match what that stat card shows. Step 63 — both now also
     // exclude Delivered orders.
-    prisma.order.count({ where: { balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } } }),
+    prisma.order.count({ where: { shopId, balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } } }),
     // Step 50 — same rationale as `newCount`.
-    prisma.order.count({ where: { status: "DELIVERED" } }),
+    prisma.order.count({ where: { shopId, status: "DELIVERED" } }),
   ]);
 
   const requested = searchParams?.tab;
@@ -121,7 +123,9 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
               : { status: "READY" as const };
 
   const orders = await prisma.order.findMany({
-    where,
+    // The per-tab `where` above is combined with the tenant scope here,
+    // in one place, so a new tab cannot be added without it.
+    where: { ...where, shopId },
     orderBy: { deliveryDate: "asc" },
     select: {
       id: true,

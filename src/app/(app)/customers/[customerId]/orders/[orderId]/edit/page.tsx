@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import type { CollarType, BainType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getOrderPrintData } from "@/lib/order-print-data";
@@ -57,21 +58,25 @@ export default async function EditOrderPage({
 }: {
   params: { customerId: string; orderId: string };
 }) {
+  // Multi-tenancy — scoped to the session's shop; design options and
+  // settings are per shop, and a customer must belong to this one.
+  const shopId = await requireShopId();
+
   const [data, pocketOptions, pattiOptions, panchaOptions, shopSettings] = await Promise.all([
     getOrderPrintData(params.customerId, params.orderId),
     prisma.designOption.findMany({
-      where: { category: "POCKET", isActive: true },
+      where: { shopId, category: "POCKET", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.designOption.findMany({
-      where: { category: "PATTI", isActive: true },
+      where: { shopId, category: "PATTI", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.designOption.findMany({
-      where: { category: "PANCHA", isActive: true },
+      where: { shopId, category: "PANCHA", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
-    prisma.shopSettings.findUnique({ where: { singleton: true } }),
+    prisma.shopSettings.findUnique({ where: { shopId } }),
   ]);
 
   if (!data) {

@@ -12,6 +12,8 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
+import { generateCustomerCode } from "@/lib/tenancy/codes";
 import { parseCustomerInput } from "@/lib/customer-validation";
 import { deleteOrderCascade } from "@/lib/order-delete";
 
@@ -22,28 +24,11 @@ import { deleteOrderCascade } from "@/lib/order-delete";
 // duplicating it. Re-imported here under its original name so nothing
 // below this line changed.
 
-/**
- * Generates the next customerCode ("SD-000001", "SD-000002", ...).
- *
- * Looks at the highest existing code across ALL customers — including
- * soft-deleted ones, since a deleted customer's code must stay reserved
- * forever — and increments it. Must be called inside the same transaction
- * as the insert that consumes the code (see createCustomer) so the
- * read-then-write is as tight as possible.
- */
-// Exported (Step 25) so the combined new-customer+order action can
-// generate a customerCode inside the same transaction it also creates
-// the Order graph in — the read-then-increment rule itself is unchanged.
-export async function generateCustomerCode(tx: Prisma.TransactionClient): Promise<string> {
-  const last = await tx.customer.findFirst({
-    orderBy: { customerCode: "desc" },
-    select: { customerCode: true },
-  });
-
-  const lastNumber = last ? parseInt(last.customerCode.slice(3), 10) : 0;
-  const nextNumber = lastNumber + 1;
-  return `SD-${String(nextNumber).padStart(6, "0")}`;
-}
+// generateCustomerCode moved to lib/tenancy/codes.ts when the sequence
+// became per-shop: it is now shared with the combined
+// new-customer+order action AND the offline sync path, and it needs the
+// shop's own codePrefix. The read-then-increment rule inside a single
+// transaction is unchanged.
 
 function isUniqueConstraintError(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
@@ -51,6 +36,7 @@ function isUniqueConstraintError(err: unknown): boolean {
 
 export async function createCustomer(formData: FormData): Promise<void> {
   const session = await requireSession();
+  const shopId = await requireShopId();
 
   const parsed = parseCustomerInput(formData);
   if (!parsed.success) {
@@ -68,9 +54,10 @@ export async function createCustomer(formData: FormData): Promise<void> {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const customer = await prisma.$transaction(async (tx) => {
-        const customerCode = await generateCustomerCode(tx);
+        const customerCode = await generateCustomerCode(tx, shopId);
         return tx.customer.create({
           data: {
+            shopId,
             customerCode,
             name,
             phonePrimary,

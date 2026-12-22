@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { prisma } from "@/lib/prisma";
 import { formatDate, formatMoney, formatOrderNumber, formatRelativeTime } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -55,13 +56,18 @@ export default async function CustomerProfilePage({
 }: {
   params: { customerId: string };
 }) {
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
   // Fetched without a deletedAt filter: a direct link to a since-deleted
   // customer should show their (reserved) record rather than a bare 404 —
   // they just lose the mutating actions. A completely unknown id no
   // longer 404s here either (Phase 5) — CustomerIdentityCard itself
   // decides whether it exists locally instead.
-  const customer = await prisma.customer.findUnique({
-    where: { id: params.customerId },
+  const customer = await prisma.customer.findFirst({
+    where: { id: params.customerId, shopId },
     include: {
       measurement: true,
       coatMeasurement: true,

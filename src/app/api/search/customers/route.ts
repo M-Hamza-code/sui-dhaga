@@ -33,6 +33,6 @@ export async function GET(request: Request) {
   const { session, shopId } = scope;
 
   const q = new URL(request.url).searchParams.get("q") ?? "";
-  const results = await queryCustomers(q);
+  const results = await queryCustomers(shopId, q);
   return NextResponse.json({ results });
 }

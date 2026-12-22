@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { MeasurementForm } from "@/components/measurement/measurement-form";
@@ -31,8 +32,13 @@ export default async function MeasurementEditPage({
   params: { customerId: string };
   searchParams: { error?: string };
 }) {
-  const customer = await prisma.customer.findUnique({
-    where: { id: params.customerId },
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
+  const customer = await prisma.customer.findFirst({
+    where: { id: params.customerId, shopId },
     include: { measurement: true },
   });
 

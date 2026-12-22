@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { SearchHome } from "@/components/search/search-home";
@@ -31,17 +32,18 @@ export default async function DashboardPage() {
   if (!session) {
     return null;
   }
+  const shopId = await requireShopId();
 
   const { start: todayStart, end: todayEnd } = getTodayRange();
 
   const [dueTodayCount, overdueCount, outstandingResult, allCustomersRaw] = await Promise.all([
     // Due today: delivery date is today, not yet delivered.
     prisma.order.count({
-      where: { deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
+      where: { shopId, deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
     }),
     // Overdue: delivery date already passed, still not delivered.
     prisma.order.count({
-      where: { deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
+      where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
     }),
     // Outstanding: total money still owed across every order with a
     // remaining balance. Step 63 — once an order is Delivered, its
@@ -49,7 +51,7 @@ export default async function DashboardPage() {
     // advanceAmount/balanceAmount rows are never touched — only this
     // calculation's own where-clause changed).
     prisma.order.aggregate({
-      where: { balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
+      where: { shopId, balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
       _sum: { balanceAmount: true },
     }),
     // Every active customer, A→Z — the idle content for the space below
@@ -71,7 +73,7 @@ export default async function DashboardPage() {
     // rows can be rendered by one shared component rather than two that
     // drift apart.
     prisma.customer.findMany({
-      where: { deletedAt: null },
+      where: { shopId, deletedAt: null },
       orderBy: { name: "asc" },
       select: {
         id: true,

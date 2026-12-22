@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -75,8 +76,12 @@ export default async function SettingsPage({
   const showBackupLanguage = !view || view === "general";
   const showForm = showShopInfo || showOrderDefaults;
 
+  // Multi-tenancy — scoped to the session's shop; design options and
+  // settings are per shop, and a customer must belong to this one.
+  const shopId = await requireShopId();
+
   const [shopSettings, session] = await Promise.all([
-    prisma.shopSettings.findUnique({ where: { singleton: true } }),
+    prisma.shopSettings.findUnique({ where: { shopId } }),
     // Step 51 — only for the Profile view's admin-email readout, the
     // same cheap, side-effect-free cookie read every page already does
     // for its own auth guard (this page is already behind middleware.ts).

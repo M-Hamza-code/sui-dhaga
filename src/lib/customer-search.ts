@@ -13,11 +13,12 @@
 // the client search UI (use-customer-search.ts) no longer calls it
 // directly — see that file's own comment for why.
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { queryCustomers, type CustomerSearchResult } from "@/lib/customer-search-query";
 
 export type { CustomerSearchResult };
 
 export async function searchCustomers(rawQuery: string): Promise<CustomerSearchResult[]> {
   await requireSession();
-  return queryCustomers(rawQuery);
+  return queryCustomers(await requireShopId(), rawQuery);
 }

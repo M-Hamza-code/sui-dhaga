@@ -25,7 +25,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { parseCustomerInput } from "@/lib/customer-validation";
-import { generateCustomerCode } from "@/lib/customer-actions";
+import { generateCustomerCode } from "@/lib/tenancy/codes";
 import { validateOrderInput, generateOrderNumber } from "@/lib/order-actions";
 import { buildOrderCreateData } from "@/lib/order-build";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";

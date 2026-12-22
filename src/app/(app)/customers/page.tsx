@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -26,10 +27,13 @@ export const metadata: Metadata = { title: "Customer List" };
 // the app. Same query, same columns, same "Add New Customer" link,
 // same EmptyState.
 export default async function CustomersPage() {
+  const shopId = await requireShopId();
+
   // Soft-deleted customers (deletedAt set) are excluded — they must never
-  // appear in the active list.
+  // appear in the active list. Scoped to this shop: the customer list is
+  // the single most sensitive thing a tenant owns.
   const customers = await prisma.customer.findMany({
-    where: { deletedAt: null },
+    where: { shopId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,

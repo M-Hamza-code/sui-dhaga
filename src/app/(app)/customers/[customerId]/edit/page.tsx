@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/page-header";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageContainer } from "@/components/ui/page-container";
 import { prisma } from "@/lib/prisma";
 import { EditCustomerForm } from "@/components/customers/edit-customer-form";
@@ -29,7 +30,12 @@ export const metadata: Metadata = { title: "Edit Customer" };
 // updateCustomer (customer-actions.ts) itself is untouched and still
 // fully working.
 export default async function EditCustomerPage({ params }: { params: { customerId: string } }) {
-  const customer = await prisma.customer.findUnique({ where: { id: params.customerId } });
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
+  const customer = await prisma.customer.findFirst({ where: { id: params.customerId, shopId } });
   const serverCustomer =
     customer && !customer.deletedAt
       ? {

@@ -44,6 +44,7 @@ export async function POST(request: Request) {
   }
 
   const result = await applyCustomerCreateSync({
+    shopId,
     id,
     name,
     phonePrimary,

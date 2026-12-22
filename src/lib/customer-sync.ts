@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { generateCustomerCode } from "@/lib/customer-actions";
+import { generateCustomerCode } from "@/lib/tenancy/codes";
 import { customerInputSchema } from "@/lib/customer-validation";
 import { isUniqueConstraintError } from "@/lib/prisma-errors";
 
@@ -36,6 +36,8 @@ export type CustomerCreateSyncResult =
  * code for the same offline-created record.
  */
 export async function applyCustomerCreateSync(input: {
+  /** The tenant this create belongs to — always the SESSION's shop, never a value the device supplied. */
+  shopId: string;
   id: string;
   name: unknown;
   phonePrimary: unknown;
@@ -53,7 +55,11 @@ export async function applyCustomerCreateSync(input: {
     return { ok: false, reason: "invalid-input", message: parsed.error.issues.map((issue) => issue.message).join(" ") };
   }
 
-  const existing = await prisma.customer.findUnique({ where: { id: input.id } });
+  // Scoped by shop as well as id: a client-generated uuid colliding
+  // across tenants is vanishingly unlikely, but "already exists" must
+  // mean "exists in THIS shop", otherwise a retry could report another
+  // shop's customer back to this device.
+  const existing = await prisma.customer.findFirst({ where: { id: input.id, shopId: input.shopId } });
   if (existing) {
     return { ok: true, id: existing.id, customerCode: existing.customerCode, alreadyExisted: true };
   }
@@ -63,9 +69,10 @@ export async function applyCustomerCreateSync(input: {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const customer = await prisma.$transaction(async (tx) => {
-        const customerCode = await generateCustomerCode(tx);
+        const customerCode = await generateCustomerCode(tx, input.shopId);
         return tx.customer.create({
           data: {
+            shopId: input.shopId,
             id: input.id,
             customerCode,
             name,
@@ -114,6 +121,8 @@ export type CustomerUpdateSyncResult =
  *     conflict, reported clearly, never silently overwritten.
  */
 export async function applyCustomerUpdateSync(input: {
+  /** The tenant this update belongs to — always the SESSION's shop. Every read and write below is scoped by it, so a device can never reach another shop's customer by guessing an id. */
+  shopId: string;
   customerId: string;
   name: unknown;
   phonePrimary: unknown;
@@ -132,7 +141,7 @@ export async function applyCustomerUpdateSync(input: {
   }
   const { name, phonePrimary, phoneSecondary, address } = parsed.data;
 
-  const existing = await prisma.customer.findUnique({ where: { id: input.customerId } });
+  const existing = await prisma.customer.findFirst({ where: { id: input.customerId, shopId: input.shopId } });
   if (!existing || existing.deletedAt) {
     return { ok: false, reason: "not-found" };
   }
@@ -158,12 +167,12 @@ export async function applyCustomerUpdateSync(input: {
   // used for the content-equality short-circuit; it is never trusted as
   // the version check itself).
   const conditional = await prisma.customer.updateMany({
-    where: { id: input.customerId, updatedAt: new Date(input.baseUpdatedAt) },
+    where: { id: input.customerId, shopId: input.shopId, updatedAt: new Date(input.baseUpdatedAt) },
     data: { name, phonePrimary, phoneSecondary: targetPhoneSecondary, address: targetAddress },
   });
 
   if (conditional.count !== 1) {
-    const current = await prisma.customer.findUnique({ where: { id: input.customerId } });
+    const current = await prisma.customer.findFirst({ where: { id: input.customerId, shopId: input.shopId } });
     if (!current || current.deletedAt) {
       return { ok: false, reason: "not-found" };
     }

@@ -39,7 +39,7 @@ export interface CustomerSearchResult {
  * description (phone vs fuzzy-name matching, always requires an active
  * session).
  */
-export async function queryCustomers(rawQuery: string): Promise<CustomerSearchResult[]> {
+export async function queryCustomers(shopId: string, rawQuery: string): Promise<CustomerSearchResult[]> {
   const query = rawQuery.trim();
   if (!query) {
     return [];
@@ -52,7 +52,7 @@ export async function queryCustomers(rawQuery: string): Promise<CustomerSearchRe
   // file has always used, just fetched once now that Customer Code
   // matching needs a third field alongside whichever branch runs.
   const candidates = await prisma.customer.findMany({
-    where: { deletedAt: null },
+    where: { shopId, deletedAt: null },
     select: { id: true, name: true, customerCode: true, phonePrimary: true, phoneSecondary: true },
   });
 
@@ -101,8 +101,11 @@ export async function queryCustomers(rawQuery: string): Promise<CustomerSearchRe
   }
 
   // Fetch display data + aggregates only for the matched customers.
+  // matchedIds already came from the scoped candidate read above, so
+  // this is belt and braces — but an id list is exactly the shape that
+  // tends to get reused later by something that did not scope it.
   const customers = await prisma.customer.findMany({
-    where: { id: { in: matchedIds } },
+    where: { shopId, id: { in: matchedIds } },
     select: {
       id: true,
       name: true,

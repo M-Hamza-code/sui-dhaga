@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { SectionCard } from "@/components/ui/section-card";
@@ -37,6 +38,11 @@ export default async function OverviewPage() {
   if (!session) {
     return null;
   }
+  // Multi-tenancy — every query on this page is scoped to this one
+  // shop. A dashboard that silently aggregated across tenants would be
+  // the most visible possible leak: another shop's revenue and order
+  // counts on this shop's home screen.
+  const shopId = await requireShopId();
 
   const { start: todayStart, end: todayEnd } = getTodayRange();
 
@@ -44,23 +50,24 @@ export default async function OverviewPage() {
     await Promise.all([
       // Same where-clause as dashboard/page.tsx's existing bottom strip.
       prisma.order.count({
-        where: { deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
+        where: { shopId, deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
       }),
       // Same where-clause as dashboard/page.tsx's existing bottom strip.
       prisma.order.count({
-        where: { deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
+        where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
       }),
       // Same where-clause as the Order Board's own Ready tab count.
-      prisma.order.count({ where: { status: "READY" } }),
+      prisma.order.count({ where: { shopId, status: "READY" } }),
       // Same where-clause as dashboard/page.tsx's existing bottom strip.
       // Step 63 — Delivered orders excluded (their balance still exists
       // on the order row, just no longer counted here).
       prisma.order.aggregate({
-        where: { balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
+        where: { shopId, balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
         _sum: { balanceAmount: true },
       }),
-      prisma.shopSettings.findUnique({ where: { singleton: true } }),
+      prisma.shopSettings.findUnique({ where: { shopId } }),
       prisma.order.findMany({
+        where: { shopId },
         orderBy: { createdAt: "desc" },
         take: 8,
         select: {
@@ -74,7 +81,7 @@ export default async function OverviewPage() {
         },
       }),
       prisma.customer.findMany({
-        where: { deletedAt: null },
+        where: { shopId, deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: 6,
         select: { id: true, name: true, phonePrimary: true, createdAt: true },

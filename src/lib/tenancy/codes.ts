@@ -24,18 +24,17 @@ const ORDER_PREFIX = "ORD-";
 /**
  * Next customerCode for this shop, e.g. "SD-000007".
  *
- * `prefix` comes from Shop.codePrefix, so two shops' printed slips are
+ * The prefix is read from Shop.codePrefix here rather than passed in, so
+ * a caller cannot hand it the wrong shop's prefix and mint a code that
+ * looks like it belongs to someone else. Two shops' printed slips are
  * never confusable even at the same sequence number.
  *
  * Counts soft-deleted customers too: a deleted customer's code stays
  * reserved forever, exactly as before multi-tenancy.
  */
-export async function generateCustomerCode(
-  tx: Prisma.TransactionClient,
-  shopId: string,
-  prefix: string,
-): Promise<string> {
-  const codePrefix = `${prefix}-`;
+export async function generateCustomerCode(tx: Prisma.TransactionClient, shopId: string): Promise<string> {
+  const shop = await tx.shop.findUniqueOrThrow({ where: { id: shopId }, select: { codePrefix: true } });
+  const codePrefix = `${shop.codePrefix}-`;
   const last = await tx.customer.findFirst({
     where: { shopId, customerCode: { startsWith: codePrefix } },
     orderBy: { customerCode: "desc" },

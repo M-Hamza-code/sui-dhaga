@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { OrderForm } from "@/components/orders/order-form";
@@ -25,20 +26,24 @@ export default async function NewCustomerOrderPage({
 }: {
   searchParams: { error?: string };
 }) {
+  // Multi-tenancy — scoped to the session's shop; design options and
+  // settings are per shop, and a customer must belong to this one.
+  const shopId = await requireShopId();
+
   const [pocketOptions, pattiOptions, panchaOptions, shopSettings] = await Promise.all([
     prisma.designOption.findMany({
-      where: { category: "POCKET", isActive: true },
+      where: { shopId, category: "POCKET", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.designOption.findMany({
-      where: { category: "PATTI", isActive: true },
+      where: { shopId, category: "PATTI", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.designOption.findMany({
-      where: { category: "PANCHA", isActive: true },
+      where: { shopId, category: "PANCHA", isActive: true },
       orderBy: { sortOrder: "asc" },
     }),
-    prisma.shopSettings.findUnique({ where: { singleton: true } }),
+    prisma.shopSettings.findUnique({ where: { shopId } }),
   ]);
 
   const error = searchParams?.error;

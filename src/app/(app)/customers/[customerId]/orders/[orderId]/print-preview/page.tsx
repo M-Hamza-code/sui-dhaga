@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/page-header";
@@ -57,8 +58,13 @@ export default async function PrintPreviewPage({
   params: { customerId: string; orderId: string };
   searchParams: { whatsapp?: string };
 }) {
-  const order = await prisma.order.findUnique({
-    where: { id: params.orderId },
+  // Multi-tenancy — this page only ever resolves records belonging
+  // to the session's own shop; an id from another tenant simply is
+  // not found, which is the same 404 path a bad id already took.
+  const shopId = await requireShopId();
+
+  const order = await prisma.order.findFirst({
+    where: { id: params.orderId, shopId },
     select: {
       customerId: true,
       orderNumber: true,
