@@ -6,10 +6,11 @@
 // unmodified — only its validation is now shared, via
 // shop-settings-validation.ts).
 //
-// ShopSettings has no per-record id to key off like Customer/Order do —
-// it's a true singleton (`singleton: true` @unique) — so the conditional
-// update is keyed by `singleton: true` + `updatedAt` instead of `id` +
-// `updatedAt`.
+// ShopSettings has no per-record id the client knows, the way
+// Customer/Order do — there is exactly one row per shop — so the
+// conditional update is keyed by `shopId` + `updatedAt` instead of `id`
+// + `updatedAt`. (It was keyed by a `singleton: true` flag before
+// multi-tenancy; same guarantee, now scoped to one tenant.)
 import { prisma } from "@/lib/prisma";
 import { parseShopSettingsInput, type ShopSettingsFields } from "@/lib/shop-settings-validation";
 
@@ -37,6 +38,7 @@ export type ShopSettingsUpdateSyncResult =
   | { ok: false; reason: "invalid-input"; message: string };
 
 export async function applyShopSettingsUpdateSync(
+  shopId: string,
   input: ShopSettingsFields & { baseUpdatedAt: string }
 ): Promise<ShopSettingsUpdateSyncResult> {
   const parsed = parseShopSettingsInput(input);
@@ -45,7 +47,7 @@ export async function applyShopSettingsUpdateSync(
   }
   const values = parsed.data;
 
-  const existing = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const existing = await prisma.shopSettings.findUnique({ where: { shopId } });
 
   // A brand-new install with no ShopSettings row at all — created here
   // rather than treated as "not found", matching updateShopSettings's
@@ -53,7 +55,7 @@ export async function applyShopSettingsUpdateSync(
   // write, not provisioned ahead of time). No conflict is possible
   // against a row that doesn't exist yet.
   if (!existing) {
-    const created = await prisma.shopSettings.create({ data: { singleton: true, ...values } });
+    const created = await prisma.shopSettings.create({ data: { shopId, ...values } });
     return { ok: true, updatedAt: created.updatedAt.toISOString() };
   }
 
@@ -77,12 +79,12 @@ export async function applyShopSettingsUpdateSync(
   // read-then-write, so there is no TOCTOU gap between checking the
   // version and applying it.
   const conditional = await prisma.shopSettings.updateMany({
-    where: { singleton: true, updatedAt: new Date(input.baseUpdatedAt) },
+    where: { shopId, updatedAt: new Date(input.baseUpdatedAt) },
     data: values,
   });
 
   if (conditional.count !== 1) {
-    const current = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+    const current = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId } });
     const stillMatches =
       current.name === values.name &&
       current.phone === values.phone &&
@@ -99,6 +101,6 @@ export async function applyShopSettingsUpdateSync(
     return { ok: false, reason: "conflict", serverUpdatedAt: current.updatedAt.toISOString() };
   }
 
-  const updated = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+  const updated = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId } });
   return { ok: true, updatedAt: updated.updatedAt.toISOString() };
 }

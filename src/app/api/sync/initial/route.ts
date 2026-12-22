@@ -43,7 +43,7 @@
 //     `findUnique(...) ?? null` handling of this same table).
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { resolveShopScope } from "@/lib/tenancy/route-scope";
 import { ALL_COAT_FIELD_KEYS } from "@/lib/coat-measurement-fields";
 
 // This endpoint reads live session cookies and must never be cached —
@@ -58,14 +58,19 @@ function decimalToString(value: unknown): string | null {
 }
 
 export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Multi-tenancy — one call yields the tenant or the refusal; there
+  // is no path to shopId that skips the check.
+  const scope = await resolveShopScope();
+  if (!scope.ok) return scope.response;
+  const { session, shopId } = scope;
 
+  // Multi-tenancy — EVERY read below is scoped to `shopId`. This
+  // endpoint hands a device its entire local mirror, so an unscoped
+  // query here would not leak one record, it would copy another shop's
+  // whole book of customers and orders onto this laptop.
   const [customers, measurements, coatMeasurements, orders, designOptions, shopSettings] = await Promise.all([
     prisma.customer.findMany({
-      where: { deletedAt: null },
+      where: { shopId, deletedAt: null },
       select: {
         id: true,
         customerCode: true,
@@ -80,20 +85,20 @@ export async function GET() {
       },
     }),
     prisma.measurement.findMany({
-      where: { customer: { deletedAt: null } },
+      where: { shopId, customer: { deletedAt: null } },
     }),
     prisma.coatMeasurement.findMany({
-      where: { customer: { deletedAt: null } },
+      where: { shopId, customer: { deletedAt: null } },
     }),
     prisma.order.findMany({
-      where: { customer: { deletedAt: null } },
+      where: { shopId, customer: { deletedAt: null } },
       include: {
         defaultMeasurementSnapshot: true,
         items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } },
       },
     }),
-    prisma.designOption.findMany(),
-    prisma.shopSettings.findUnique({ where: { singleton: true } }),
+    prisma.designOption.findMany({ where: { shopId } }),
+    prisma.shopSettings.findUnique({ where: { shopId } }),
   ]);
 
   const measurementSnapshots: Record<string, unknown>[] = [];
@@ -196,6 +201,11 @@ export async function GET() {
   });
 
   return NextResponse.json({
+    // Multi-tenancy — which shop this mirror belongs to. The device
+    // stores it and compares on every later pull: if it ever differs,
+    // the local database is another shop's data and must be wiped
+    // before anything is written, never merged. See initial-sync.ts.
+    shopId,
     pulledAt: new Date().toISOString(),
     customers: customers.map((c) => ({
       id: c.id,

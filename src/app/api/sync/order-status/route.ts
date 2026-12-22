@@ -21,7 +21,7 @@
 // `idempotencyKey` is still accepted and echoed back for symmetry with
 // later phases' operations, which will need it for real.
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { resolveShopScope } from "@/lib/tenancy/route-scope";
 import { revalidatePath } from "next/cache";
 import { applyOrderStatusUpdate } from "@/lib/order-status-update";
 
@@ -36,10 +36,11 @@ interface OrderStatusSyncBody {
 }
 
 export async function POST(request: Request) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Multi-tenancy — one call yields the tenant or the refusal; there
+  // is no path to shopId that skips the check.
+  const scope = await resolveShopScope();
+  if (!scope.ok) return scope.response;
+  const { session, shopId } = scope;
 
   let body: OrderStatusSyncBody;
   try {

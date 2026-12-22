@@ -74,7 +74,17 @@ export async function login(formData: FormData): Promise<void> {
     redirect(`/login?error=locked&retryAfter=${gate.retryAfterMinutes}`);
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({
+    where: { email },
+    // Multi-tenancy — the shop is read here, once, and signed into the
+    // token below. Every later request reads its tenant from that
+    // signed claim instead of re-querying, which is what lets
+    // middleware and Route Handlers scope without a database round
+    // trip. A user moved to another shop must sign in again for the
+    // change to take effect; that is deliberate, since a live session
+    // silently changing tenant mid-flight is worse.
+    include: { shop: { select: { id: true, isActive: true } } },
+  });
   const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
   if (!user || !passwordMatches) {
@@ -88,11 +98,20 @@ export async function login(formData: FormData): Promise<void> {
     redirect("/login?error=1");
   }
 
+  // A suspended shop's staff cannot sign in. Checked after the password
+  // so a wrong password and a suspended shop are indistinguishable from
+  // outside — otherwise this endpoint would confirm which emails exist.
+  // Platform admins (no shop) are unaffected.
+  if (user.shop && !user.shop.isActive) {
+    recordFailedLogin(key);
+    redirect("/login?error=1");
+  }
+
   // Successful login clears the counter, so a correct password always
   // resets the budget for this client.
   clearLoginAttempts(key);
 
-  const token = await createSessionToken({ sub: user.id, email: user.email });
+  const token = await createSessionToken({ sub: user.id, email: user.email, shopId: user.shopId });
 
   cookies().set(SESSION_COOKIE.name, token, {
     httpOnly: true,

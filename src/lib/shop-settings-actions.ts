@@ -19,12 +19,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
+import { requireShopId } from "@/lib/tenancy/shop-context";
 import { SUIT_TYPE_OPTIONS } from "@/lib/order-options";
 import { DEFAULT_GARMENT_PRICE_FALLBACK } from "@/lib/shop-settings";
 import { parseShopSettingsInput } from "@/lib/shop-settings-validation";
 
 export async function updateShopSettings(formData: FormData): Promise<void> {
   await requireSession();
+  const shopId = await requireShopId();
 
   const prices: Record<string, string> = {};
   for (const option of SUIT_TYPE_OPTIONS) {
@@ -49,16 +51,16 @@ export async function updateShopSettings(formData: FormData): Promise<void> {
 
   const values = result.data;
 
-  // Singleton safety (Step 9 architecture, unchanged): always keyed by the
-  // unique `singleton: true` flag. Updates the existing row if one
-  // exists; creates it only for a brand-new install that has never had a
-  // ShopSettings row at all. There is no code path that can ever produce
-  // a second row — `singleton` being @unique enforces that at the
-  // database level even if this ever raced.
+  // One settings row per shop, keyed by the unique `shopId`. This was
+  // keyed by a `singleton: true` flag while the product was one shop;
+  // the guarantee is the same, just scoped — the unique index makes a
+  // second row for the same shop impossible at the database level even
+  // if this ever raced. Updates the existing row, and creates one only
+  // for a shop that has never saved its settings.
   await prisma.shopSettings.upsert({
-    where: { singleton: true },
+    where: { shopId },
     update: values,
-    create: { singleton: true, ...values },
+    create: { shopId, ...values },
   });
 
   // The print/WhatsApp preview pages read ShopSettings fresh from Prisma

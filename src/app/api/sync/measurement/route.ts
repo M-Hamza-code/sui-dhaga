@@ -6,7 +6,7 @@
 // the existing saveMeasurement Server Action can never enforce
 // different rules.
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { resolveShopScope } from "@/lib/tenancy/route-scope";
 import { applyMeasurementSync } from "@/lib/measurement-sync";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +30,11 @@ interface MeasurementSyncBody {
 }
 
 export async function POST(request: Request) {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Multi-tenancy — one call yields the tenant or the refusal; there
+  // is no path to shopId that skips the check.
+  const scope = await resolveShopScope();
+  if (!scope.ok) return scope.response;
+  const { session, shopId } = scope;
 
   let body: MeasurementSyncBody;
   try {

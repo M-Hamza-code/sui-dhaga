@@ -41,6 +41,15 @@ export async function POST(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Admin authorization required" }, { status: 403 });
   }
+  // A restore rewrites one shop's data wholesale, so it needs a definite
+  // tenant. A platform admin has none and must act as a shop's admin to
+  // restore that shop — there is deliberately no "restore everything".
+  if (!session.shopId) {
+    return NextResponse.json(
+      { error: "A restore must be run by a shop's own admin, not a platform admin." },
+      { status: 403 },
+    );
+  }
 
   if (!request.body) {
     return NextResponse.json({ error: "No request body" }, { status: 400 });
@@ -52,7 +61,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `File exceeds the ${limit}-byte upload limit` }, { status: 413 });
   }
 
-  const restoreAttempt = await prisma.restoreAttempt.create({ data: { status: "PENDING", initiatedById: session.sub } });
+  const restoreAttempt = await prisma.restoreAttempt.create({
+    data: { shopId: session.shopId, status: "PENDING", initiatedById: session.sub },
+  });
 
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
   const finalPath = uploadPathFor(restoreAttempt.id);

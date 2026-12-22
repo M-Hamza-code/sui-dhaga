@@ -51,6 +51,19 @@ export const SESSION_HINT_COOKIE = {
 export interface SessionPayload {
   sub: string; // user id
   email: string;
+  /**
+   * Multi-tenancy — the shop this session may read and write, carried in
+   * the signed token rather than looked up per request so that a tenant
+   * scope is always available, including in middleware and in Route
+   * Handlers that never touch the database.
+   *
+   * Null means PLATFORM_ADMIN: a session that belongs to no shop. Every
+   * tenant query must REFUSE a null shopId rather than treat it as
+   * "all shops" — see requireShopId() in lib/tenancy/shop-context.ts.
+   * Because it is inside the HMAC body, a tampered shopId invalidates
+   * the signature; it cannot be swapped to reach another shop's data.
+   */
+  shopId: string | null;
   iat: number; // issued-at, unix seconds
   exp: number; // expiry, unix seconds
 }
@@ -102,7 +115,7 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 export async function createSessionToken(
-  claims: Pick<SessionPayload, "sub" | "email">
+  claims: Pick<SessionPayload, "sub" | "email" | "shopId">
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
@@ -139,6 +152,15 @@ export async function verifySessionToken(
     typeof payload.email !== "string" ||
     payload.exp < Math.floor(Date.now() / 1000)
   ) {
+    return null;
+  }
+
+  // Multi-tenancy — a token minted before shopId existed carries no
+  // tenant at all. Treating that as a platform-admin session (shopId
+  // null) would hand it cross-shop reach, so such tokens are rejected
+  // outright and the holder signs in again. `null` is only accepted when
+  // the claim is explicitly present and explicitly null.
+  if (!("shopId" in payload) || (payload.shopId !== null && typeof payload.shopId !== "string")) {
     return null;
   }
 
