@@ -145,6 +145,77 @@ enum CoatGarmentSelection {
 enum UserRole {
   ADMIN
   STAFF
+  /// Multi-tenancy — operates the platform itself, across every shop, and
+  /// belongs to none of them (User.shopId is null for exactly this role).
+  /// The only role that may read or write outside a single tenant, and the
+  /// only one the cross-shop admin panel accepts. Never created by the
+  /// ordinary signup/seed path.
+  PLATFORM_ADMIN
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Multi-tenancy
+//
+// One Postgres database, one `shopId` on every tenant-owned row — not a
+// database per shop. The deciding factor is this app's offline layer: the
+// Dexie mirror and its FIFO sync queue are per-device, so a database per
+// shop would mean connection routing on every /api/sync/* request, a
+// restore engine per database, and `prisma migrate deploy` run once per
+// shop on every release, forever. A shopId column costs one scoping
+// clause per query and makes the cross-shop admin panel trivial.
+//
+// The one catastrophic failure mode is a query that forgets its scope and
+// returns another shop's customers. That is NOT defended by discipline:
+// every tenant table below is covered by Postgres Row-Level Security keyed
+// on a per-request `app.shop_id` setting, so a missed `where` returns zero
+// rows instead of leaking. See prisma/migrations/*_multi_tenant_shops and
+// src/lib/tenancy/.
+//
+// Conventions, applied uniformly below:
+//   - `shopId` is non-null on every tenant-owned table. The sole exception
+//     is User, where null means PLATFORM_ADMIN (belongs to no shop).
+//   - Codes that used to be globally unique (customerCode, orderNumber)
+//     are now unique PER SHOP — two shops both starting at 0001 is normal,
+//     and a global sequence would leak one shop's volume to another.
+//   - Hot-path indexes lead with shopId, since every tenant query filters
+//     on it first.
+// ─────────────────────────────────────────────────────────────────────────
+
+/// The tenant root. One row per physical shop.
+model Shop {
+  id String @id @default(cuid())
+
+  /// Short stable key used in URLs and operational tooling, e.g. "sui-dhaga".
+  /// Never shown to customers; never reused after a shop is removed.
+  slug String @unique
+
+  /// Prefix for this shop's own customer/order codes, e.g. "SD" yields
+  /// SD-000124 / ORD- stays fixed. Kept per shop so two shops' printed
+  /// slips are never confusable; see src/lib/tenancy/codes.ts.
+  codePrefix String
+
+  name String
+
+  /// Soft-disable. A suspended shop's users cannot sign in and its data is
+  /// untouched — never delete a tenant to disable it.
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  settings             ShopSettings?
+  users                User[]
+  customers            Customer[]
+  measurements         Measurement[]
+  coatMeasurements     CoatMeasurement[]
+  orders               Order[]
+  orderItems           OrderItem[]
+  measurementSnapshots MeasurementSnapshot[]
+  designOptions        DesignOption[]
+  restoreAttempts      RestoreAttempt[]
+  syncReceipts         SyncOperationReceipt[]
+
+  @@map("shops")
 }
 
 model User {
@@ -155,18 +226,33 @@ model User {
   role         UserRole @default(ADMIN)
   createdAt    DateTime @default(now())
 
+  /// Null ONLY for PLATFORM_ADMIN, which belongs to no shop. Every ADMIN
+  /// and STAFF row must carry one — enforced by a CHECK constraint in the
+  /// multi-tenancy migration, not by Prisma, which cannot express it.
+  shopId String?
+  shop   Shop?   @relation(fields: [shopId], references: [id])
+
   customersCreated       Customer[]        @relation("CustomerCreatedBy")
   ordersCreated          Order[]           @relation("OrderCreatedBy")
   measurementsEdited     Measurement[]     @relation("MeasurementUpdatedBy")
   coatMeasurementsEdited CoatMeasurement[] @relation("CoatMeasurementUpdatedBy")
   restoreAttempts        RestoreAttempt[]
 
+  @@index([shopId])
   @@map("users")
 }
 
 model Customer {
-  id             String    @id @default(cuid())
-  customerCode   String    @unique // e.g. SD-000124 — auto-generated, immutable
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
+  // e.g. SD-000124 — auto-generated, immutable, and unique PER SHOP. It
+  // was globally unique while there was one tenant; a global sequence
+  // across shops would both leak one shop's volume to another and make
+  // every new shop start at whatever number the platform had reached.
+  customerCode   String
   name           String
   phonePrimary   String
   phoneSecondary String?
@@ -182,7 +268,7 @@ model Customer {
   updatedAt DateTime @updatedAt
 
   // Exactly one measurement per customer — enforced by @unique on Measurement.customerId
-  measurement Measurement?
+  measurement     Measurement?
   // Exactly one Prince Coat/Waistcoat measurement profile per customer —
   // independent of `measurement` above; a customer can have either, both,
   // or neither. Same one-current-row-per-customer convention, enforced by
@@ -192,14 +278,19 @@ model Customer {
   // Unlimited independent orders per customer
   orders Order[]
 
-  @@index([phonePrimary])
-  @@index([name])
-  @@index([deletedAt])
+  @@unique([shopId, customerCode])
+  @@index([shopId, phonePrimary])
+  @@index([shopId, name])
+  @@index([shopId, deletedAt])
   @@map("customers")
 }
 
 model Measurement {
-  id         String   @id @default(cuid())
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
   customerId String   @unique // enforces strict one-to-one with Customer
   customer   Customer @relation(fields: [customerId], references: [id])
 
@@ -227,6 +318,7 @@ model Measurement {
 
   updatedAt DateTime @updatedAt
 
+  @@index([shopId])
   @@map("measurements")
 }
 
@@ -237,7 +329,11 @@ model Measurement {
 // measurements (e.g. "Shoulder" appears in both) are stored in distinct
 // columns and can never overwrite each other.
 model CoatMeasurement {
-  id         String   @id @default(cuid())
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
   customerId String   @unique // enforces strict one-to-one with Customer
   customer   Customer @relation(fields: [customerId], references: [id])
 
@@ -273,12 +369,19 @@ model CoatMeasurement {
 
   updatedAt DateTime @updatedAt
 
+  @@index([shopId])
   @@map("coat_measurements")
 }
 
 model Order {
-  id          String   @id @default(cuid())
-  orderNumber String   @unique // e.g. ORD-000045
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
+  // e.g. ORD-000045 — unique PER SHOP, for the same reason as
+  // Customer.customerCode above.
+  orderNumber String
   customerId  String
   customer    Customer @relation(fields: [customerId], references: [id])
 
@@ -297,7 +400,7 @@ model Order {
   // explicitly leave any of them as "Not Specified" (a real, deliberate
   // choice — see order-form.tsx's TileGroup `allowEmpty`), same as
   // Collar/Bain already allowed before this change.
-  suitType SuitType?
+  suitType   SuitType?
   // Step 63 — Collar and Bain are a single combined choice: exactly one of
   // the two is ever set, never both, never neither, but ONLY when this
   // order's measurementMode is KAMEEZ_SHALWAR — a Coat-mode order has
@@ -376,8 +479,9 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([customerId])
-  @@index([status, deliveryDate])
+  @@unique([shopId, orderNumber])
+  @@index([shopId, customerId])
+  @@index([shopId, status, deliveryDate])
   @@map("orders")
 }
 
@@ -385,25 +489,34 @@ model Order {
 // yet confirmed (Pocket, Patti/Placket). Adding/renaming options later is a
 // data change (seed/edit rows), not a schema migration.
 model DesignOption {
-  id        String               @id @default(cuid())
+  id String @id @default(cuid())
+
+  // Per shop, not a shared global catalogue: shops carry different
+  // pocket/patti ranges, and a shared table would mean one shop's edit
+  // silently changing another's order form. `code` stays stable across
+  // shops so the /public/design-images mapping in order-options.ts keeps
+  // working unchanged.
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
   category  DesignOptionCategory
   code      String // stable internal key, e.g. "POCKET_A" — placeholder until confirmed
   label     String // display label shown in the UI — placeholder until confirmed
   sortOrder Int                  @default(0)
   isActive  Boolean              @default(true)
 
-  pocketOrders     Order[]     @relation("OrderPocketOption")
+  pocketOrders      Order[]     @relation("OrderPocketOption")
   // Upgrade — second Pocket Type slot (see Order.pocketOptionId2's own comment).
-  pocketOrders2    Order[]     @relation("OrderPocketOption2")
-  pattiOrders      Order[]     @relation("OrderPattiOption")
-  panchaOrders     Order[]     @relation("OrderPanchaOption")
+  pocketOrders2     Order[]     @relation("OrderPocketOption2")
+  pattiOrders       Order[]     @relation("OrderPattiOption")
+  panchaOrders      Order[]     @relation("OrderPanchaOption")
   // Step 50 — per-suit pocket override (see OrderItem's own comment).
-  itemPocketOrders OrderItem[] @relation("OrderItemPocketOption")
+  itemPocketOrders  OrderItem[] @relation("OrderItemPocketOption")
   // Upgrade — second per-suit Pocket Type slot.
   itemPocketOrders2 OrderItem[] @relation("OrderItemPocketOption2")
 
-  @@unique([category, code])
-  @@index([category, isActive])
+  @@unique([shopId, category, code])
+  @@index([shopId, category, isActive])
   @@map("design_options")
 }
 
@@ -421,6 +534,9 @@ model DesignOption {
 // override for "different measurements for this suit."
 model MeasurementSnapshot {
   id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
 
   // Shirt / Kameez — same fields as Measurement, intentionally duplicated
   // rather than referenced, because a snapshot must survive independently
@@ -487,6 +603,7 @@ model MeasurementSnapshot {
   order     Order?     @relation("OrderDefaultSnapshot")
   orderItem OrderItem? @relation("OrderItemSnapshotOverride")
 
+  @@index([shopId])
   @@map("measurement_snapshots")
 }
 
@@ -507,7 +624,11 @@ model MeasurementSnapshot {
 // inherit-unless-set convention measurementSnapshotId already uses one
 // line down. No existing column was changed, renamed, or dropped.
 model OrderItem {
-  id      String @id @default(cuid())
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
   orderId String
   order   Order  @relation(fields: [orderId], references: [id])
 
@@ -564,18 +685,20 @@ model OrderItem {
 
   @@unique([orderId, position])
   @@index([orderId])
+  @@index([shopId])
   @@map("order_items")
 }
 
-// Shop-wide configuration for the future Settings screen. Phase 1 is a
-// single shop on a single machine — deliberately one row, not a
-// multi-tenant settings-per-shop table. `singleton` is a unique boolean
-// used purely to make Postgres reject a second row: application code
-// always upserts using { singleton: true } as the unique key.
+// Per-shop configuration for the Settings screen. This was a deliberate
+// singleton (one row, enforced by a unique boolean) for as long as the
+// product was one shop on one machine. Multi-tenancy replaces that
+// singleton with a 1:1 relation to Shop: application code upserts using
+// { shopId } as the unique key where it previously used { singleton: true }.
 model ShopSettings {
   id String @id @default(cuid())
 
-  singleton Boolean @unique @default(true)
+  shopId String @unique
+  shop   Shop   @relation(fields: [shopId], references: [id])
 
   name    String
   phone   String
@@ -623,7 +746,13 @@ enum RestoreAttemptStatus {
 }
 
 model RestoreAttempt {
-  id            String               @id @default(cuid())
+  id String @id @default(cuid())
+
+  // A restore is scoped to ONE shop's data. Without this the engine would
+  // happily wipe every tenant — see src/lib/restore/.
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
   status        RestoreAttemptStatus @default(PENDING)
   initiatedById String?
   initiatedBy   User?                @relation(fields: [initiatedById], references: [id])
@@ -651,6 +780,7 @@ model RestoreAttempt {
   createdAt   DateTime  @default(now())
   completedAt DateTime?
 
+  @@index([shopId])
   @@map("restore_attempts")
 }
 
@@ -665,7 +795,14 @@ model RestoreAttempt {
 // path at all, and every other op's "already applied?" question is
 // answerable from its own single-row scalar comparison.
 model SyncOperationReceipt {
-  id              String   @id @default(cuid())
+  id String @id @default(cuid())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id])
+
+  // operationId is a client-generated uuid, so it stays globally unique —
+  // scoping it per shop would buy nothing and would let a replayed
+  // operation from one tenant be accepted again under another.
   operationId     String   @unique
   operationType   String
   targetId        String
@@ -673,5 +810,6 @@ model SyncOperationReceipt {
   resultUpdatedAt DateTime
   createdAt       DateTime @default(now())
 
+  @@index([shopId])
   @@map("sync_operation_receipts")
 }
