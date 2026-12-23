@@ -1,0 +1,61 @@
+# Auto-deploy to the Hostinger VPS on every push to main.
+#
+# WHY IT BUILDS ON THE VPS RATHER THAN IN CI
+#
+# The obvious shape is "build in Actions, ship the artefact". It is
+# rejected here because the one thing this app cannot get wrong is the
+# database, and a build artefact says nothing about whether the server
+# it lands on can reach Postgres. Running everything on the box means
+# the backup, the migration and the build all fail in the same place,
+# against the same DATABASE_URL, with the same credentials — and the
+# deploy stops at the first one that fails, before the running app is
+# ever touched.
+#
+# The cost is RAM: `next build` wants roughly 1GB. On a 1GB VPS it is
+# killed by the OOM reaper, which looks like a hung deploy. The deploy
+# script adds swap if there is none, which is the standard fix.
+#
+# REQUIRED REPOSITORY SECRETS (Settings → Secrets and variables → Actions)
+#   VPS_HOST         the server's IP or hostname
+#   VPS_USER         the deploy user (NOT root — see docs/DEPLOYMENT.md)
+#   VPS_SSH_KEY      that user's PRIVATE key, whole file including the
+#                    BEGIN/END lines
+#   VPS_APP_DIR      absolute path to the checkout on the server,
+#                    e.g. /home/deploy/sui-dhaga
+#
+# The server's .env is NEVER in this repo and never passed through
+# Actions. It lives only on the VPS. See docs/DEPLOYMENT.md.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # Lets you redeploy the current main from the Actions tab without
+  # having to push an empty commit.
+  workflow_dispatch:
+
+# One deploy at a time. Two overlapping runs would race on `prisma
+# migrate deploy` against the same database, which is the single worst
+# thing this workflow could do.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # `next build` on a small VPS is slow. The default 10m is not
+          # enough and times out mid-build.
+          command_timeout: 30m
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.VPS_APP_DIR }}"
+            ./scripts/deploy.sh
