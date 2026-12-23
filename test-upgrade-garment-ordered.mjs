@@ -22,6 +22,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -100,7 +106,7 @@ try {
   }
 
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-GORD-${suffix}`, name: "Garment Ordered Test Customer", phonePrimary: "03000000008" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-GORD-${suffix}`, name: "Garment Ordered Test Customer", phonePrimary: "03000000008" },
   });
   customerId = customer.id;
 
@@ -108,15 +114,15 @@ try {
   console.log("1. Kameez/Shalwar — Suit Type alone (zero measurements) still counts as ordered");
   const kameezTypeOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-GORD-KTYPE-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-GORD-KTYPE-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
       totalAmount: "1200.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
-    include: { items: { include: { measurementSnapshot: true } }, defaultMeasurementSnapshot: true },
+    include: { items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } }, defaultMeasurementSnapshot: true },
   });
   orderIds.push(kameezTypeOnlyOrder.id);
   {
@@ -128,14 +134,14 @@ try {
   console.log("2. Kameez/Shalwar — no Suit Type, no measurements -> NOT ordered, excluded from tally");
   const kameezEmptyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-GORD-KEMPTY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-GORD-KEMPTY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "0.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
-    include: { items: { include: { measurementSnapshot: true } }, defaultMeasurementSnapshot: true },
+    include: { items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } }, defaultMeasurementSnapshot: true },
   });
   orderIds.push(kameezEmptyOrder.id);
   {
@@ -149,11 +155,11 @@ try {
   //      different tab's real data must never make an unrelated empty
   //      tab look "ordered"). ───────────────────────────────────────────
   console.log("3. Prince Coat empty (shared snapshot has only Waistcoat data) -> not ordered, not billed");
-  const sharedSnapshot = await prisma.measurementSnapshot.create({ data: { waistcoatLength: "29.0" } });
+  const sharedSnapshot = await prisma.measurementSnapshot.create({ data: { shopId: TEST_SHOP_ID, waistcoatLength: "29.0" } });
   snapshotIds.push(sharedSnapshot.id);
   const mixedTabOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-GORD-MIXEDTAB-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-GORD-MIXEDTAB-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "3000.00",
@@ -163,12 +169,12 @@ try {
       defaultMeasurementSnapshot: { connect: { id: sharedSnapshot.id } },
       items: {
         create: [
-          { position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // shares the snapshot, no coat* data in it
-          { position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // shares the same snapshot, DOES have waistcoat* data
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // shares the snapshot, no coat* data in it
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // shares the same snapshot, DOES have waistcoat* data
         ],
       },
     },
-    include: { items: { include: { measurementSnapshot: true } }, defaultMeasurementSnapshot: true },
+    include: { items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } }, defaultMeasurementSnapshot: true },
   });
   orderIds.push(mixedTabOrder.id);
   {
@@ -184,13 +190,13 @@ try {
   //      sharing an empty default + 1 with its own real override ->
   //      only the real one is ordered/billed. ────────────────────────
   console.log("4. Prince Coat quantity 3 — 2 share an empty default, 1 has its own real override -> only 1 billed");
-  const emptyDefaultSnapshot = await prisma.measurementSnapshot.create({ data: {} });
+  const emptyDefaultSnapshot = await prisma.measurementSnapshot.create({ data: { shopId: TEST_SHOP_ID } });
   snapshotIds.push(emptyDefaultSnapshot.id);
-  const overrideSnapshot = await prisma.measurementSnapshot.create({ data: { coatLength: "41.0" } });
+  const overrideSnapshot = await prisma.measurementSnapshot.create({ data: { shopId: TEST_SHOP_ID, coatLength: "41.0" } });
   snapshotIds.push(overrideSnapshot.id);
   const quantityOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-GORD-QTY3-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-GORD-QTY3-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "5000.00",
@@ -199,13 +205,13 @@ try {
       defaultMeasurementSnapshot: { connect: { id: emptyDefaultSnapshot.id } },
       items: {
         create: [
-          { position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no override -> empty shared default
-          { position: 2, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no override -> same empty shared default
-          { position: 3, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT", measurementSnapshot: { connect: { id: overrideSnapshot.id } } }, // real override
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no override -> empty shared default
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no override -> same empty shared default
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT", measurementSnapshot: { connect: { id: overrideSnapshot.id } } }, // real override
         ],
       },
     },
-    include: { items: { include: { measurementSnapshot: true } }, defaultMeasurementSnapshot: true },
+    include: { items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } }, defaultMeasurementSnapshot: true },
   });
   orderIds.push(quantityOrder.id);
   {
@@ -228,7 +234,7 @@ try {
     // own independent loop (see page.tsx) to confirm it agrees.
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: quantityOrder.id },
-      include: { items: { include: { measurementSnapshot: true } }, defaultMeasurementSnapshot: true },
+      include: { items: { include: { measurementSnapshot: true }, orderBy: { position: "asc" } }, defaultMeasurementSnapshot: true },
     });
     const coatModeItems = order.items.filter((item) => (item.measurementMode ?? order.measurementMode) === "COAT");
     let orderDetailPrinceCoatQuantity = 0;

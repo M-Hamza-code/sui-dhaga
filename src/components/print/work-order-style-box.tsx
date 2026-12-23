@@ -12,8 +12,13 @@
 export function WorkOrderStyleBox({ label, imageSrc }: { label: string; imageSrc?: string }) {
   if (!imageSrc) {
     return (
-      <div className="flex min-h-[26px] flex-none items-center justify-center border-[1.5px] border-graphite px-2 py-1 text-center print:border-black">
-        <span className="font-nastaliq text-[13px] leading-snug text-graphite print:text-black">{label}</span>
+      // max-w-full + break-words: the chip sizes to its own label, and
+      // a long one (a shop naming a style descriptively rather than
+      // "Pocket A") would otherwise push past the roll's printable
+      // width, where the head simply never prints it. Wrapping costs a
+      // line; overflowing costs the words.
+      <div className="flex min-h-[26px] max-w-full flex-none items-center justify-center border-[1.5px] border-graphite px-2 py-1 text-center print:border-black">
+        <span className="break-words font-nastaliq text-[13px] leading-snug text-graphite print:text-black">{label}</span>
       </div>
     );
   }

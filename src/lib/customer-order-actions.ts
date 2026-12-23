@@ -95,7 +95,7 @@ export async function createCustomerAndOrder(formData: FormData): Promise<Create
     return { ok: false, error: customerResult.error };
   }
 
-  const orderResult = await validateOrderInput(formData);
+  const orderResult = await validateOrderInput(shopId, formData);
   if ("error" in orderResult) {
     return { ok: false, error: orderResult.error };
   }

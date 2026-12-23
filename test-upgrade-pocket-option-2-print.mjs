@@ -32,6 +32,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 async function loadDefault(relPath) {
   const mod = await import(relPath);
   return mod.default ?? mod;
@@ -91,13 +97,14 @@ const createdPocketOptionIds = [];
 try {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
   if (!admin) throw new Error("No seeded ADMIN user found in sui_dhaga_test — cannot test the real print route.");
-  const adminToken = await createSessionToken({ sub: admin.id, email: admin.email });
+  const adminToken = await createSessionToken({ sub: admin.id, email: admin.email, shopId: admin.shopId });
 
   const suffix = Date.now();
   const [pocketA, pocketB, pocketC] = await Promise.all(
     ["A", "B", "C"].map((letter, i) =>
       prisma.designOption.create({
         data: {
+          shopId: TEST_SHOP_ID,
           category: "POCKET",
           code: `TEST_POCKET_PRINT_${letter}_${suffix}`,
           label: `Test Pocket Print ${letter} ${suffix}`,
@@ -111,6 +118,7 @@ try {
 
   const customer = await prisma.customer.create({
     data: {
+      shopId: TEST_SHOP_ID,
       customerCode: `SD-PRINTTEST-${suffix}`,
       name: "Pocket Print Test Customer",
       phonePrimary: "03001112233",
@@ -124,6 +132,7 @@ try {
   // successfully with the second option NULL").
   const order = await prisma.order.create({
     data: {
+      shopId: TEST_SHOP_ID,
       orderNumber: `ORD-PRINTTEST-${suffix}`,
       customerId: customer.id,
       orderDate: new Date(),
@@ -136,13 +145,12 @@ try {
         create: [
           // Suit 1 — inherits the order's own style (no override at
           // all): exactly one Pocket Type, pocketA only.
-          { position: 1 },
+          { shopId: TEST_SHOP_ID, position: 1 },
           // Suit 2 — its own explicit style override with TWO distinct
           // Pocket Types selected (pocketB + pocketC), matching
           // requirement 3 ("two selections must both save
           // successfully").
-          {
-            position: 2,
+          { shopId: TEST_SHOP_ID, position: 2,
             suitType: "SIMPLE",
             collarType: "TIE",
             pocketOptionId: pocketB.id,
@@ -191,9 +199,9 @@ try {
   check("pocketA's label appears exactly once overall (not also duplicated for suit 2)", countLabelOccurrences(html, pocketA.label) === 1);
   check("the page prints at most 3 distinct pocket-style boxes total (1 + 2, nothing extra)", [pocketA.label, pocketB.label, pocketC.label].reduce((sum, l) => sum + countLabelOccurrences(html, l), 0) === 3);
 
-  console.log("4. The actual print CSS is present in the served HTML (72mm thermal printable width, single column)");
+  console.log("4. The actual print CSS is present in the served HTML (68mm thermal printable width, single column)");
   check("the @media print @page rule is present in the real response", html.includes("@media print") && /@page\s*\{\s*margin:\s*0;?\s*\}/.test(html));
-  check("the print container is the 72mm thermal printable width, with no A4 landscape size left", html.includes("print:w-[72mm]") && !html.includes("A4 landscape"));
+  check("the print container is the thermal printable width, with no A4 landscape size left", html.includes("print:w-[68mm]") && !html.includes("A4 landscape"));
 
   console.log("5. Structural isolation: suit 1's pocket box is not inside suit 2's half, and vice versa");
   // Each suit's whole half is one WorkOrderHalf block; splitting the raw

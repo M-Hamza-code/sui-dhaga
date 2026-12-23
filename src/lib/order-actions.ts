@@ -154,14 +154,18 @@ const itemStyleSchema = z.object({
 // action and the offline create-sync path, and all three now need the
 // tenant. The read-then-increment inside one transaction is unchanged.
 
-/** Confirms a DesignOption id is real, active, and in the expected category. */
+/** Confirms a DesignOption id is real, active, in the expected category, and owned by this shop. */
 async function validateDesignOption(
+  shopId: string,
   id: string | undefined,
   category: DesignOptionCategory,
   label: string
 ): Promise<string | null> {
   if (!id) return null; // not selected — allowed, the FK is nullable
-  const option = await prisma.designOption.findUnique({ where: { id } });
+  // Scoped by shop: the catalogue is per tenant, so another shop's
+  // option id must be rejected here rather than saved as a dangling
+  // cross-tenant reference that would then print on this shop's slips.
+  const option = await prisma.designOption.findFirst({ where: { id, shopId } });
   if (!option || option.category !== category || !option.isActive) {
     return `Selected ${label} option is not valid.`;
   }
@@ -251,7 +255,18 @@ function isCoatMeasurementBlockEmpty(data: CoatMeasurementValueInput): boolean {
  * this belongs to and owns its own error-redirect URL, since the two
  * callers redirect back to two different "new order" pages on failure.
  */
-export async function validateOrderInput(formData: FormData): Promise<{ error: string } | { data: ValidatedOrderInput }> {
+export async function validateOrderInput(
+  /**
+   * The tenant whose design-option catalogue the selections are checked
+   * against. Passed in rather than read from the session here: one
+   * caller is createCustomerAndOrder, invoked straight from a client
+   * component, where requireSession()'s redirect does not reliably
+   * propagate and would leave the submit button hanging — see that
+   * function's own comment.
+   */
+  shopId: string,
+  formData: FormData,
+): Promise<{ error: string } | { data: ValidatedOrderInput }> {
   const parsed = orderInputSchema.safeParse({
     orderDate: formData.get("orderDate") || "",
     deliveryDate: formData.get("deliveryDate") || undefined,
@@ -350,11 +365,11 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
     return { error: "Advance Amount cannot exceed Total Amount" };
   }
 
-  const pocketError = await validateDesignOption(data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
+  const pocketError = await validateDesignOption(shopId, data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
   if (pocketError) {
     return { error: pocketError };
   }
-  const pocket2Error = await validateDesignOption(data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
+  const pocket2Error = await validateDesignOption(shopId, data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
   if (pocket2Error) {
     return { error: pocket2Error };
   }
@@ -362,12 +377,12 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
     return { error: DUPLICATE_POCKET_ERROR };
   }
 
-  const pattiError = await validateDesignOption(data.pattiOptionId, DesignOptionCategory.PATTI, "Patti Style");
+  const pattiError = await validateDesignOption(shopId, data.pattiOptionId, DesignOptionCategory.PATTI, "Patti Style");
   if (pattiError) {
     return { error: pattiError };
   }
 
-  const panchaError = await validateDesignOption(data.panchaOptionId, DesignOptionCategory.PANCHA, "Pancha Style");
+  const panchaError = await validateDesignOption(shopId, data.panchaOptionId, DesignOptionCategory.PANCHA, "Pancha Style");
   if (panchaError) {
     return { error: panchaError };
   }
@@ -463,11 +478,11 @@ export async function validateOrderInput(formData: FormData): Promise<{ error: s
     if (!exactlyOneOfCollarBain(parsedStyle.data.collarType, parsedStyle.data.bainType)) {
       return { error: `Suit ${position}: ${COLLAR_BAIN_ERROR}` };
     }
-    const itemPocketError = await validateDesignOption(parsedStyle.data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
+    const itemPocketError = await validateDesignOption(shopId, parsedStyle.data.pocketOptionId, DesignOptionCategory.POCKET, "Pocket");
     if (itemPocketError) {
       return { error: `Suit ${position}: ${itemPocketError}` };
     }
-    const itemPocket2Error = await validateDesignOption(parsedStyle.data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
+    const itemPocket2Error = await validateDesignOption(shopId, parsedStyle.data.pocketOptionId2, DesignOptionCategory.POCKET, "Pocket");
     if (itemPocket2Error) {
       return { error: `Suit ${position}: ${itemPocket2Error}` };
     }
@@ -570,7 +585,7 @@ export async function createOrder(customerId: string, formData: FormData): Promi
 
   const newOrderUrl = `/customers/${customerId}/orders/new`;
 
-  const result = await validateOrderInput(formData);
+  const result = await validateOrderInput(shopId, formData);
   if ("error" in result) {
     redirect(`${newOrderUrl}?error=${encodeURIComponent(result.error)}`);
   }

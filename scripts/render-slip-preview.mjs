@@ -26,6 +26,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 const sessionMod = await import(path.join(PROJECT_ROOT, "src/lib/session.ts"));
 const { createSessionToken, SESSION_COOKIE } = sessionMod;
 
@@ -182,22 +188,23 @@ try {
 
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
   if (!admin) throw new Error("No ADMIN in sui_dhaga_test — run `npm run test:db:setup`.");
-  const cookie = `${SESSION_COOKIE.name}=${await createSessionToken({ sub: admin.id, email: admin.email })}`;
+  const cookie = `${SESSION_COOKIE.name}=${await createSessionToken({ sub: admin.id, email: admin.email, shopId: admin.shopId })}`;
 
   const suffix = Date.now();
   const pocket = await prisma.designOption.create({
-    data: { category: "POCKET", code: `PREVIEW_POCKET_${suffix}`, label: "Pocket A", sortOrder: 900, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "POCKET", code: `PREVIEW_POCKET_${suffix}`, label: "Pocket A", sortOrder: 900, isActive: true },
   });
   const patti = await prisma.designOption.create({
-    data: { category: "PATTI", code: `PREVIEW_PATTI_${suffix}`, label: "Chorous Patti", sortOrder: 900, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "PATTI", code: `PREVIEW_PATTI_${suffix}`, label: "Chorous Patti", sortOrder: 900, isActive: true },
   });
   const pancha = await prisma.designOption.create({
-    data: { category: "PANCHA", code: `PREVIEW_PANCHA_${suffix}`, label: "Sada Pancha", sortOrder: 900, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "PANCHA", code: `PREVIEW_PANCHA_${suffix}`, label: "Sada Pancha", sortOrder: 900, isActive: true },
   });
   cleanup.optionIds.push(pocket.id, patti.id, pancha.id);
 
   const snapshot = await prisma.measurementSnapshot.create({
     data: {
+      shopId: TEST_SHOP_ID,
       length: "42.5", shoulder: "18.25", sleeve: "24.5", neck: "15.75", chest: "40.5",
       waist: "38.0", hem: "22.5", armHole: "10.5", kohni: "9.5",
       shalwarLength: "40.0", pancha: "9.5", shalwarPocket: true, shalwarGheraReady: "24.5",
@@ -206,12 +213,13 @@ try {
   cleanup.snapshotIds.push(snapshot.id);
 
   const customer = await prisma.customer.create({
-    data: { customerCode: `SD-PREVIEW-${suffix}`, name: "Muhammad Imran", phonePrimary: "03001112233" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `SD-PREVIEW-${suffix}`, name: "Muhammad Imran", phonePrimary: "03001112233" },
   });
   cleanup.customerId = customer.id;
 
   const order = await prisma.order.create({
     data: {
+      shopId: TEST_SHOP_ID,
       orderNumber: `ORD-000${String(suffix).slice(-3)}`,
       customerId: customer.id,
       orderDate: new Date(),
@@ -228,7 +236,7 @@ try {
       totalAmount: "4500.00",
       advanceAmount: "2000.00",
       balanceAmount: "2500.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
   });
   cleanup.orderId = order.id;

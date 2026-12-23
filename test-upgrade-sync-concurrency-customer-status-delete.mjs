@@ -23,6 +23,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 // Same CJS/ESM-interop quirk as the other tsx-run tests in this suite —
 // named-export destructuring doesn't resolve reliably here, `.default` does.
 const customerSyncModule = await import("./src/lib/customer-sync.ts");
@@ -48,7 +54,7 @@ const orderIds = [];
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-CONC-${suffix}`, name: "Concurrency Test Customer", phonePrimary: "03000000020" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-CONC-${suffix}`, name: "Concurrency Test Customer", phonePrimary: "03000000020" },
   });
   customerId = customer.id;
 
@@ -58,6 +64,7 @@ try {
   console.log("1a. Stale baseline + genuinely different content -> real conflict");
   const baseline1 = customer.updatedAt.toISOString();
   const r1a = await applyCustomerUpdateSync({
+    shopId: TEST_SHOP_ID,
     customerId,
     name: "First Legit Edit",
     phonePrimary: "03000000020",
@@ -69,6 +76,7 @@ try {
   const custAfter1a = await prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
 
   const r1b = await applyCustomerUpdateSync({
+    shopId: TEST_SHOP_ID,
     customerId,
     name: "Second Edit, Stale Baseline, Different Content",
     phonePrimary: "03000000020",
@@ -81,6 +89,7 @@ try {
 
   console.log("1b. Stale baseline + IDENTICAL content already applied -> idempotent success, not a conflict");
   const r1c = await applyCustomerUpdateSync({
+    shopId: TEST_SHOP_ID,
     customerId,
     name: "First Legit Edit", // identical to what's already stored
     phonePrimary: "03000000020",
@@ -94,6 +103,7 @@ try {
   const custBefore1d = await prisma.customer.findUniqueOrThrow({ where: { id: customerId } });
   const [r1d, r1e] = await Promise.all([
     applyCustomerUpdateSync({
+    shopId: TEST_SHOP_ID,
       customerId,
       name: "Concurrent Edit",
       phonePrimary: "03000000021",
@@ -102,6 +112,7 @@ try {
       baseUpdatedAt: custBefore1d.updatedAt.toISOString(),
     }),
     applyCustomerUpdateSync({
+    shopId: TEST_SHOP_ID,
       customerId,
       name: "Concurrent Edit",
       phonePrimary: "03000000021",
@@ -118,7 +129,7 @@ try {
   // ══════════════════════════════════════════════════════════════════
   const order = await prisma.order.create({
     data: {
-      orderNumber: `TEST-CONC-ORDER-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-CONC-ORDER-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "500.00",
@@ -129,25 +140,25 @@ try {
   orderIds.push(order.id);
 
   console.log("2a. Online-path call (no baseUpdatedAt) keeps its original unconditional behavior");
-  const rOnline = await applyOrderStatusUpdate(customerId, order.id, "STITCHING");
+  const rOnline = await applyOrderStatusUpdate(TEST_SHOP_ID, customerId, order.id, "STITCHING");
   check("online-path call (undefined baseUpdatedAt) still succeeds unconditionally", rOnline.ok === true && rOnline.changed === true);
 
   console.log("2b. Stale baseline + a genuinely different target status -> real conflict");
   const orderAfter2a = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
   const staleBaseline2 = order.updatedAt.toISOString(); // from before step 2a
-  const r2b = await applyOrderStatusUpdate(customerId, order.id, "READY", staleBaseline2);
+  const r2b = await applyOrderStatusUpdate(TEST_SHOP_ID, customerId, order.id, "READY", staleBaseline2);
   check("stale baseline + different status is a real conflict", !r2b.ok && r2b.reason === "conflict");
   check("conflict reports the actual current updatedAt", !r2b.ok && r2b.reason === "conflict" && r2b.serverUpdatedAt === orderAfter2a.updatedAt.toISOString());
 
   console.log("2c. Requesting the status the order ALREADY has -> idempotent success regardless of baseline");
-  const r2c = await applyOrderStatusUpdate(customerId, order.id, "STITCHING", staleBaseline2); // still stale, but STITCHING is already current
+  const r2c = await applyOrderStatusUpdate(TEST_SHOP_ID, customerId, order.id, "STITCHING", staleBaseline2); // still stale, but STITCHING is already current
   check("same-status request under a stale baseline is idempotent, not a conflict", r2c.ok === true && r2c.changed === false);
 
   console.log("2d. Two concurrent identical status-change requests — one applies, the other replays idempotently");
   const orderBefore2d = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
   const [r2d, r2e] = await Promise.all([
-    applyOrderStatusUpdate(customerId, order.id, "READY", orderBefore2d.updatedAt.toISOString()),
-    applyOrderStatusUpdate(customerId, order.id, "READY", orderBefore2d.updatedAt.toISOString()),
+    applyOrderStatusUpdate(TEST_SHOP_ID, customerId, order.id, "READY", orderBefore2d.updatedAt.toISOString()),
+    applyOrderStatusUpdate(TEST_SHOP_ID, customerId, order.id, "READY", orderBefore2d.updatedAt.toISOString()),
   ]);
   check("both concurrent identical status requests report success", r2d.ok === true && r2e.ok === true);
 
@@ -156,12 +167,12 @@ try {
   // ══════════════════════════════════════════════════════════════════
   const orderToDelete1 = await prisma.order.create({
     data: {
-      orderNumber: `TEST-CONC-DEL-A-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-CONC-DEL-A-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "200.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
   });
   orderIds.push(orderToDelete1.id);
@@ -169,14 +180,14 @@ try {
   console.log("3a. Stale baseline (order genuinely changed since) -> real conflict, nothing deleted");
   const staleBaseline3 = orderToDelete1.updatedAt.toISOString();
   await prisma.order.update({ where: { id: orderToDelete1.id }, data: { note: "changed after the device's own last view" } });
-  const r3a = await applyOrderDeleteSync(customerId, orderToDelete1.id, staleBaseline3);
+  const r3a = await applyOrderDeleteSync(TEST_SHOP_ID, customerId, orderToDelete1.id, staleBaseline3);
   check("stale baseline on delete is a real conflict", !r3a.ok && r3a.reason === "conflict");
   const stillExists3a = await prisma.order.findUnique({ where: { id: orderToDelete1.id } });
   check("the order was NOT deleted by the rejected stale-baseline attempt", stillExists3a !== null);
 
   console.log("3b. Fresh baseline actually deletes the order (and its items/snapshot)");
   const currentOrder3b = await prisma.order.findUniqueOrThrow({ where: { id: orderToDelete1.id } });
-  const r3b = await applyOrderDeleteSync(customerId, orderToDelete1.id, currentOrder3b.updatedAt.toISOString());
+  const r3b = await applyOrderDeleteSync(TEST_SHOP_ID, customerId, orderToDelete1.id, currentOrder3b.updatedAt.toISOString());
   check("delete with a correct baseline succeeds", r3b.ok === true && r3b.alreadyDeleted === false);
   const gone3b = await prisma.order.findUnique({ where: { id: orderToDelete1.id } });
   check("the order is actually gone", gone3b === null);
@@ -184,25 +195,25 @@ try {
   check("its items are gone too", items3b === 0);
 
   console.log("3c. Retrying the same delete afterward -> idempotent already-deleted success, not an error");
-  const r3c = await applyOrderDeleteSync(customerId, orderToDelete1.id, currentOrder3b.updatedAt.toISOString());
+  const r3c = await applyOrderDeleteSync(TEST_SHOP_ID, customerId, orderToDelete1.id, currentOrder3b.updatedAt.toISOString());
   check("retrying a delete for an already-gone order is a safe idempotent success", r3c.ok === true && r3c.alreadyDeleted === true);
 
   console.log("3d. Two concurrent identical deletes of the SAME order — one deletes, the other sees already-deleted, neither reports a false conflict");
   const orderToDelete2 = await prisma.order.create({
     data: {
-      orderNumber: `TEST-CONC-DEL-B-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-CONC-DEL-B-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "300.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
   });
   orderIds.push(orderToDelete2.id);
   const baselineForRace = orderToDelete2.updatedAt.toISOString();
   const [r3d, r3e] = await Promise.all([
-    applyOrderDeleteSync(customerId, orderToDelete2.id, baselineForRace),
-    applyOrderDeleteSync(customerId, orderToDelete2.id, baselineForRace),
+    applyOrderDeleteSync(TEST_SHOP_ID, customerId, orderToDelete2.id, baselineForRace),
+    applyOrderDeleteSync(TEST_SHOP_ID, customerId, orderToDelete2.id, baselineForRace),
   ]);
   check("both concurrent identical deletes report success (not a false conflict)", r3d.ok === true && r3e.ok === true);
   check("exactly one of them actually performed the delete, the other found it already gone", [r3d, r3e].filter((r) => r.ok && r.alreadyDeleted === false).length === 1 && [r3d, r3e].filter((r) => r.ok && r.alreadyDeleted === true).length === 1);

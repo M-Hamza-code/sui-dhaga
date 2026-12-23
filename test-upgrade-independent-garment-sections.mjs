@@ -23,6 +23,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -41,16 +47,16 @@ let settingsBackup = null;
 try {
   // ── 1. Settings' PRINCE_COAT/WAISTCOAT default prices ──────────────────
   console.log("1. ShopSettings.defaultPrices — Prince Coat/Waistcoat keys");
-  const existingSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const existingSettings = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
   settingsBackup = existingSettings ? { defaultPrices: existingSettings.defaultPrices } : null;
   const existingPrices = existingSettings && typeof existingSettings.defaultPrices === "object" ? existingSettings.defaultPrices : {};
   const updatedPrices = { ...existingPrices, PRINCE_COAT: "5000.00", WAISTCOAT: "3000.00" };
   await prisma.shopSettings.upsert({
-    where: { singleton: true },
-    create: { singleton: true, name: "Test Shop", phone: "03000000000", defaultPrices: updatedPrices },
+    where: { shopId: TEST_SHOP_ID },
+    create: { shopId: TEST_SHOP_ID, name: "Test Shop", phone: "03000000000", defaultPrices: updatedPrices },
     update: { defaultPrices: updatedPrices },
   });
-  const afterSettingsWrite = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const afterSettingsWrite = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
   check(
     "PRINCE_COAT/WAISTCOAT keys saved alongside any pre-existing SuitType keys",
     afterSettingsWrite.defaultPrices.PRINCE_COAT === "5000.00" && afterSettingsWrite.defaultPrices.WAISTCOAT === "3000.00"
@@ -63,7 +69,7 @@ try {
 
   // ── 2. Customer + Coat profile (for prefill realism) ────────────────────
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-INDEP-${suffix}`, name: "Independent Sections Test Customer", phonePrimary: "03000000002" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-INDEP-${suffix}`, name: "Independent Sections Test Customer", phonePrimary: "03000000002" },
   });
   customerId = customer.id;
 
@@ -71,13 +77,13 @@ try {
   console.log("2. Kameez/Shalwar-only order (coatQuantity 0)");
   const kameezOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-INDEP-K-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-INDEP-K-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
       cuffType: "NOK_DAR",
       gheraType: "GOL",
-      items: { create: [{ position: 1 }, { position: 2 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }, { shop: { connect: { id: TEST_SHOP_ID } }, position: 2 }] },
       // princeCoatUnitPrice/waistcoatUnitPrice intentionally omitted — null, exactly like before this upgrade existed.
     },
     include: { items: true },
@@ -90,7 +96,7 @@ try {
   console.log("3. Coat/Waistcoat-only order (kameezQuantity 0)");
   const coatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-INDEP-C-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-INDEP-C-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       // suitType/cuffType/gheraType/collarType/bainType all omitted — null,
@@ -98,7 +104,7 @@ try {
       // Suit & Styles section at all).
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT" }, { position: 2, measurementMode: "COAT" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT" }, { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT" }] },
     },
     include: { items: true },
   });
@@ -117,7 +123,7 @@ try {
   console.log("4. Mixed order — Kameez/Shalwar AND Coat/Waistcoat together");
   const mixedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-INDEP-MIX-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-INDEP-MIX-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -127,9 +133,9 @@ try {
       waistcoatUnitPrice: "3000.00",
       items: {
         create: [
-          { position: 1 }, // Kameez suit 1 — inherits the order's own style, measurementMode null
-          { position: 2 }, // Kameez suit 2
-          { position: 3, measurementMode: "COAT" }, // Coat entry 1 — global position continues right after Kameez
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }, // Kameez suit 1 — inherits the order's own style, measurementMode null
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2 }, // Kameez suit 2
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT" }, // Coat entry 1 — global position continues right after Kameez
         ],
       },
     },
@@ -157,7 +163,7 @@ try {
   //      already-saved order's own frozen unit price ─────────────────────
   console.log("5. Changing Settings' default price later does not change an existing order's frozen price");
   await prisma.shopSettings.update({
-    where: { singleton: true },
+    where: { shopId: TEST_SHOP_ID },
     data: { defaultPrices: { ...updatedPrices, PRINCE_COAT: "9999.00", WAISTCOAT: "8888.00" } },
   });
   const coatOrderReread = await prisma.order.findUnique({ where: { id: coatOnlyOrder.id } });
@@ -180,9 +186,9 @@ try {
   // test ran — never leave the test database's shared singleton row
   // mutated by a test run.
   if (settingsBackup) {
-    await prisma.shopSettings.update({ where: { singleton: true }, data: { defaultPrices: settingsBackup.defaultPrices } }).catch(() => {});
+    await prisma.shopSettings.update({ where: { shopId: TEST_SHOP_ID }, data: { defaultPrices: settingsBackup.defaultPrices } }).catch(() => {});
   } else {
-    await prisma.shopSettings.deleteMany({ where: { singleton: true } }).catch(() => {});
+    await prisma.shopSettings.deleteMany({ where: { shopId: TEST_SHOP_ID } }).catch(() => {});
   }
   await prisma.$disconnect();
 }

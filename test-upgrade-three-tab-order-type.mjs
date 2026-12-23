@@ -41,6 +41,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -99,7 +105,7 @@ const orderIds = [];
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-3TAB-${suffix}`, name: "Three-Tab Order Type Test Customer", phonePrimary: "03000000007" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-3TAB-${suffix}`, name: "Three-Tab Order Type Test Customer", phonePrimary: "03000000007" },
   });
   customerId = customer.id;
 
@@ -108,7 +114,7 @@ try {
   console.log("2. Mixed order — Kameez(2) + Prince Coat(1) + Waistcoat(1), positions laid out by the new tab order");
   const mixedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-3TAB-MIXED-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-3TAB-MIXED-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -118,10 +124,10 @@ try {
       waistcoatUnitPrice: "3000.00",
       items: {
         create: [
-          { position: 1 },
-          { position: 2 },
-          { position: 3, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
-          { position: 4, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1 },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2 },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 4, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" },
         ],
       },
     },
@@ -152,7 +158,7 @@ try {
   console.log("3. Prince-Coat-only order (Kameez quantity 0)");
   const princeCoatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-3TAB-PCONLY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-3TAB-PCONLY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "10000.00",
@@ -160,8 +166,8 @@ try {
       princeCoatUnitPrice: "5000.00",
       items: {
         create: [
-          { position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
-          { position: 2, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
         ],
       },
     },
@@ -175,13 +181,13 @@ try {
   console.log("4. Waistcoat-only order (Kameez quantity 0)");
   const waistcoatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-3TAB-WCONLY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-3TAB-WCONLY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "3000.00",
       advanceAmount: "0.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }] },
     },
     include: { items: true },
   });
@@ -199,7 +205,7 @@ try {
   function includesWaistcoat(selection) {
     return selection === "WAISTCOAT" || selection === "BOTH";
   }
-  const legacyCoatRaw = [{ position: 5, coatGarmentSelection: "BOTH" }];
+  const legacyCoatRaw = [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 5, coatGarmentSelection: "BOTH" }];
   const princeCoatRaw = legacyCoatRaw.filter((item) => includesPrinceCoat(item.coatGarmentSelection ?? "BOTH"));
   const waistcoatRaw = legacyCoatRaw.filter((item) => includesWaistcoat(item.coatGarmentSelection ?? "BOTH"));
   check("a legacy BOTH item appears in the Prince Coat tab's own list", princeCoatRaw.length === 1);

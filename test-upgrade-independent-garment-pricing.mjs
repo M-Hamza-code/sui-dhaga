@@ -33,6 +33,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -61,7 +67,7 @@ const orderIds = [];
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-EXPLICIT-${suffix}`, name: "Explicit Garment Selection Test Customer", phonePrimary: "03000000004" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-EXPLICIT-${suffix}`, name: "Explicit Garment Selection Test Customer", phonePrimary: "03000000004" },
   });
   customerId = customer.id;
 
@@ -72,12 +78,12 @@ try {
   console.log("1. Prince Coat Only (explicit selection, no measurement content at all)");
   const princeCoatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-PC-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-PC-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }] },
     },
     include: { items: true },
   });
@@ -93,12 +99,12 @@ try {
   console.log("2. Waistcoat Only (explicit selection)");
   const waistcoatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-WC-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-WC-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }] },
     },
     include: { items: true },
   });
@@ -114,12 +120,12 @@ try {
   console.log("3. Both (explicit selection)");
   const bothOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-BOTH-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-BOTH-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "BOTH" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "BOTH" }] },
     },
     include: { items: true },
   });
@@ -139,16 +145,16 @@ try {
   console.log("4. Multiple entries, different selections, different quantities");
   const mixSelectionOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-MIX-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-MIX-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5500.00",
       waistcoatUnitPrice: "3500.00",
       items: {
         create: [
-          { position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
-          { position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" },
-          { position: 3, measurementMode: "COAT", coatGarmentSelection: "BOTH" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT", coatGarmentSelection: "BOTH" },
         ],
       },
     },
@@ -169,7 +175,7 @@ try {
   console.log("5. Mixed Kameez/Shalwar + Coat/Waistcoat order");
   const mixedGarmentTypeOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-KC-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-KC-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -179,9 +185,9 @@ try {
       waistcoatUnitPrice: "3000.00",
       items: {
         create: [
-          { position: 1 }, // Kameez suit 1
-          { position: 2 }, // Kameez suit 2
-          { position: 3, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // Coat entry 1
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }, // Kameez suit 1
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2 }, // Kameez suit 2
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // Coat entry 1
         ],
       },
     },
@@ -202,12 +208,12 @@ try {
   console.log("6. Historical NULL coatGarmentSelection falls back to BOTH");
   const legacyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-EXPLICIT-LEGACY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-EXPLICIT-LEGACY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT" }] }, // coatGarmentSelection omitted entirely -> NULL
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT" }] }, // coatGarmentSelection omitted entirely -> NULL
     },
     include: { items: true },
   });

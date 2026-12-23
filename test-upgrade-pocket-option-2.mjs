@@ -43,6 +43,12 @@ async function loadDefault(relPath) {
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 const orderActions = await loadDefault("./src/lib/order-actions.ts");
 const { validateOrderInput } = orderActions;
 
@@ -92,19 +98,19 @@ function buildFormData(fields) {
 try {
   // ── Setup: a customer + 3 active POCKET design options ───────────────
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-POCKET2-${suffix}`, name: "Pocket Option 2 Test Customer", phonePrimary: "03001112222" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-POCKET2-${suffix}`, name: "Pocket Option 2 Test Customer", phonePrimary: "03001112222" },
   });
   customerId = customer.id;
 
   const sortBase = 9000 + Math.floor(Math.random() * 1000);
   pocketA = await prisma.designOption.create({
-    data: { category: "POCKET", code: `TEST_POCKET_A_${suffix}`, label: "Test Pocket A", sortOrder: sortBase, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "POCKET", code: `TEST_POCKET_A_${suffix}`, label: "Test Pocket A", sortOrder: sortBase, isActive: true },
   });
   pocketB = await prisma.designOption.create({
-    data: { category: "POCKET", code: `TEST_POCKET_B_${suffix}`, label: "Test Pocket B", sortOrder: sortBase + 1, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "POCKET", code: `TEST_POCKET_B_${suffix}`, label: "Test Pocket B", sortOrder: sortBase + 1, isActive: true },
   });
   pocketC = await prisma.designOption.create({
-    data: { category: "POCKET", code: `TEST_POCKET_C_${suffix}`, label: "Test Pocket C", sortOrder: sortBase + 2, isActive: true },
+    data: { shopId: TEST_SHOP_ID, category: "POCKET", code: `TEST_POCKET_C_${suffix}`, label: "Test Pocket C", sortOrder: sortBase + 2, isActive: true },
   });
 
   // ══════════════════════════════════════════════════════════════════
@@ -112,7 +118,7 @@ try {
   // ══════════════════════════════════════════════════════════════════
   console.log("1. validateOrderInput — order-level pocketOptionId/pocketOptionId2");
 
-  const validTwoDistinct = await validateOrderInput(
+  const validTwoDistinct = await validateOrderInput(TEST_SHOP_ID, 
     buildFormData({ ...baseOrderFields(), pocketOptionId: pocketA.id, pocketOptionId2: pocketB.id })
   );
   check("2 distinct order-level pockets accepted", "data" in validTwoDistinct);
@@ -121,13 +127,13 @@ try {
     check("data.pocketOptionId2 is pocketB", validTwoDistinct.data.pocketOptionId2 === pocketB.id);
   }
 
-  const validOnlyFirst = await validateOrderInput(buildFormData({ ...baseOrderFields(), pocketOptionId: pocketA.id }));
+  const validOnlyFirst = await validateOrderInput(TEST_SHOP_ID, buildFormData({ ...baseOrderFields(), pocketOptionId: pocketA.id }));
   check("only the first slot set (second omitted) is accepted, same as before this upgrade", "data" in validOnlyFirst);
   if ("data" in validOnlyFirst) {
     check("data.pocketOptionId2 is undefined when not submitted", validOnlyFirst.data.pocketOptionId2 === undefined);
   }
 
-  const duplicateOrderLevel = await validateOrderInput(
+  const duplicateOrderLevel = await validateOrderInput(TEST_SHOP_ID, 
     buildFormData({ ...baseOrderFields(), pocketOptionId: pocketA.id, pocketOptionId2: pocketA.id })
   );
   check("the SAME option picked twice at order level is rejected", "error" in duplicateOrderLevel);
@@ -138,7 +144,7 @@ try {
     );
   }
 
-  const invalidSecondId = await validateOrderInput(
+  const invalidSecondId = await validateOrderInput(TEST_SHOP_ID, 
     buildFormData({ ...baseOrderFields(), pocketOptionId: pocketA.id, pocketOptionId2: "not-a-real-id" })
   );
   check("a nonexistent second pocket id is rejected (same validity check as the first slot)", "error" in invalidSecondId);
@@ -149,7 +155,7 @@ try {
   // ══════════════════════════════════════════════════════════════════
   console.log("2. validateOrderInput — per-suit (position 2) style-override pocketOptionId/pocketOptionId2");
 
-  const itemLevelValid = await validateOrderInput(
+  const itemLevelValid = await validateOrderInput(TEST_SHOP_ID, 
     buildFormData({
       ...baseOrderFields(),
       kameezQuantity: "2",
@@ -170,7 +176,7 @@ try {
     check("the ORDER's own pocket (pocketA) is untouched by suit 2's override", itemLevelValid.data.pocketOptionId === pocketA.id);
   }
 
-  const itemLevelDuplicate = await validateOrderInput(
+  const itemLevelDuplicate = await validateOrderInput(TEST_SHOP_ID, 
     buildFormData({
       ...baseOrderFields(),
       kameezQuantity: "2",
@@ -195,39 +201,39 @@ try {
   // ══════════════════════════════════════════════════════════════════
   console.log("3. order-build.ts — connect/disconnect payload shape for pocketOption2");
 
-  const createPayload = buildOrderCreateData(customerId, "ORD-TEST-000001", "test-session-sub", validTwoDistinct.data);
+  const createPayload = buildOrderCreateData(TEST_SHOP_ID, customerId, "ORD-TEST-000001", "test-session-sub", validTwoDistinct.data);
   check(
     "buildOrderCreateData connects pocketOption2 when set",
     createPayload.pocketOption2 && createPayload.pocketOption2.connect?.id === pocketB.id
   );
 
-  const createPayloadNoSecond = buildOrderCreateData(customerId, "ORD-TEST-000002", "test-session-sub", validOnlyFirst.data);
+  const createPayloadNoSecond = buildOrderCreateData(TEST_SHOP_ID, customerId, "ORD-TEST-000002", "test-session-sub", validOnlyFirst.data);
   check("buildOrderCreateData omits pocketOption2 (undefined) when not set, not a disconnect", createPayloadNoSecond.pocketOption2 === undefined);
 
-  const updatePayload = buildOrderUpdateData(validTwoDistinct.data);
+  const updatePayload = buildOrderUpdateData(TEST_SHOP_ID, validTwoDistinct.data);
   check(
     "buildOrderUpdateData connects pocketOption2 when set",
     updatePayload.pocketOption2 && updatePayload.pocketOption2.connect?.id === pocketB.id
   );
-  const updatePayloadNoSecond = buildOrderUpdateData(validOnlyFirst.data);
+  const updatePayloadNoSecond = buildOrderUpdateData(TEST_SHOP_ID, validOnlyFirst.data);
   check(
     "buildOrderUpdateData explicitly disconnects pocketOption2 when not set (never silently left stale)",
     updatePayloadNoSecond.pocketOption2?.disconnect === true
   );
 
-  const newItemFields = newOrderItemFields(null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: pocketC.id });
+  const newItemFields = newOrderItemFields(TEST_SHOP_ID, null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: pocketC.id });
   check("newOrderItemFields connects pocketOption2 for a new suit's style override", newItemFields.pocketOption2?.connect?.id === pocketC.id);
 
-  const updatedItemFieldsWithOverride = updatedOrderItemFields(null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: pocketC.id });
+  const updatedItemFieldsWithOverride = updatedOrderItemFields(TEST_SHOP_ID, null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: pocketC.id });
   check("updatedOrderItemFields connects pocketOption2 when the override sets it", updatedItemFieldsWithOverride.pocketOption2?.connect?.id === pocketC.id);
 
-  const updatedItemFieldsOverrideNoSecond = updatedOrderItemFields(null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: undefined });
+  const updatedItemFieldsOverrideNoSecond = updatedOrderItemFields(TEST_SHOP_ID, null, { suitType: "SIMPLE", collarType: "FRENCH", bainType: undefined, cuffType: null, gheraType: null, pocketOptionId: pocketB.id, pocketOptionId2: undefined });
   check(
     "updatedOrderItemFields disconnects pocketOption2 when the override no longer sets a second pick",
     updatedItemFieldsOverrideNoSecond.pocketOption2?.disconnect === true
   );
 
-  const updatedItemFieldsNoOverride = updatedOrderItemFields(null, null);
+  const updatedItemFieldsNoOverride = updatedOrderItemFields(TEST_SHOP_ID, null, null);
   check(
     "updatedOrderItemFields disconnects pocketOption2 when the style override is removed entirely",
     updatedItemFieldsNoOverride.pocketOption2?.disconnect === true
@@ -243,6 +249,7 @@ try {
   const orderNumber = `ORD-POCKET2-${suffix}`;
   const created = await prisma.order.create({
     data: {
+      shopId: TEST_SHOP_ID,
       orderNumber,
       customerId,
       orderDate: new Date(),
@@ -257,9 +264,8 @@ try {
       status: "PENDING",
       items: {
         create: [
-          { position: 1 },
-          {
-            position: 2,
+          { shopId: TEST_SHOP_ID, position: 1 },
+          { shopId: TEST_SHOP_ID, position: 2,
             suitType: "SIMPLE",
             collarType: "FRENCH",
             pocketOptionId: pocketB.id,

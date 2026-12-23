@@ -80,7 +80,7 @@ export async function applyOrderCreateSync(
     return { ok: true, id: existing.id, orderNumber: existing.orderNumber, alreadyExisted: true, updatedAt: existing.updatedAt.toISOString() };
   }
 
-  const result = await validateOrderInput(formData);
+  const result = await validateOrderInput(shopId, formData);
   if ("error" in result) {
     return { ok: false, reason: "invalid-input", message: result.error };
   }

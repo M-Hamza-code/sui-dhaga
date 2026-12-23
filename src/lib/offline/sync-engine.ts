@@ -168,6 +168,11 @@ export async function enqueueOrderStatusUpdate(input: OrderStatusUpdateInput): P
   const idempotencyKey = generateIdempotencyKey();
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.orders, db.syncQueue], async () => {
       await db.orders.update(input.orderId, { status: input.status, syncStatus: "pending" });
 
@@ -179,9 +184,7 @@ export async function enqueueOrderStatusUpdate(input: OrderStatusUpdateInput): P
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -256,6 +259,11 @@ export async function enqueueCreateCustomer(input: {
   const now = new Date().toISOString();
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.customers, db.syncQueue], async () => {
       const row: LocalCustomer = {
         id,
@@ -287,9 +295,7 @@ export async function enqueueCreateCustomer(input: {
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -331,6 +337,11 @@ export async function enqueueUpdateCustomer(
   const now = new Date().toISOString();
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.customers, db.syncQueue], async () => {
       const existing = await db.customers.get(customerId);
       // Placeholder only — prepareItemForDispatch() re-resolves this from
@@ -362,9 +373,7 @@ export async function enqueueUpdateCustomer(
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -420,6 +429,11 @@ export async function enqueueUpdateShopSettings(input: ShopSettingsFields): Prom
   const now = new Date().toISOString();
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.shopSettings, db.syncQueue], async () => {
       const existing = (await db.shopSettings.toArray())[0];
       const baseUpdatedAt = existing?.baseUpdatedAt ?? existing?.updatedAt ?? now;
@@ -456,9 +470,7 @@ export async function enqueueUpdateShopSettings(input: ShopSettingsFields): Prom
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -554,6 +566,11 @@ export async function enqueueSaveMeasurement(
   const shalwarPocket = shalwarPocketToBoolean(data.shalwarPocket);
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.measurements, db.syncQueue], async () => {
       const existing = await db.measurements.where("customerId").equals(customerId).first();
       const row: LocalMeasurement = {
@@ -603,9 +620,7 @@ export async function enqueueSaveMeasurement(
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -648,6 +663,11 @@ export async function enqueueSaveCoatMeasurement(
   const data = parsed.data as Record<string, string | undefined>;
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.coatMeasurements, db.syncQueue], async () => {
       const existing = await db.coatMeasurements.where("customerId").equals(customerId).first();
       const row: LocalCoatMeasurement = {
@@ -674,9 +694,7 @@ export async function enqueueSaveCoatMeasurement(
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -837,6 +855,11 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
   const balanceAmount = calculateBalance(fields.totalAmount, fields.advanceAmount);
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.orders, db.orderItems, db.syncQueue], async () => {
       const row: LocalOrder = {
         id,
@@ -888,9 +911,7 @@ export async function enqueueCreateOrder(customerId: string, formData: FormData)
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);
@@ -975,6 +996,11 @@ export async function enqueueUpdateOrder(customerId: string, orderId: string, fo
   const balanceAmount = calculateBalance(fields.totalAmount, fields.advanceAmount);
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.orders, db.orderItems, db.syncQueue], async () => {
       const existingOrder = await db.orders.get(orderId);
       // Placeholder only — same reasoning as enqueueUpdateCustomer's own
@@ -1032,9 +1058,7 @@ export async function enqueueUpdateOrder(customerId: string, orderId: string, fo
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
         baselineResolved: false,
       };
@@ -1101,6 +1125,11 @@ export async function enqueueDeleteOrder(customerId: string, orderId: string): P
   const now = new Date().toISOString();
 
   try {
+    // Read BEFORE opening the transaction: syncMeta is not one of the
+    // tables this transaction declares, and Dexie rejects a read of an
+    // undeclared table from inside one. The shop is a stable per-device
+    // value, so capturing it up front is also cheaper than re-reading.
+    const enqueueShopId = await localShopId();
     await db.transaction("rw", [db.orders, db.orderItems, db.syncQueue], async () => {
       // Must read this BEFORE deleting the local row below — there is no
       // live local record left to consult afterward (see
@@ -1119,9 +1148,7 @@ export async function enqueueDeleteOrder(customerId: string, orderId: string): P
         attempts: 0,
         lastError: null,
         idempotencyKey,
-        // Multi-tenancy — the shop this operation was captured under;
-        // the server refuses it if the session's shop differs.
-        shopId: await localShopId(),
+        shopId: enqueueShopId,
         createdAt: Date.now(),
       };
       await db.syncQueue.add(item);

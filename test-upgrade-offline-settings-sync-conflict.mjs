@@ -31,6 +31,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 const shopSettingsSyncModule = await import("./src/lib/shop-settings-sync.ts");
 const { applyShopSettingsUpdateSync } = shopSettingsSyncModule.default ?? shopSettingsSyncModule;
 
@@ -87,7 +93,7 @@ function serializeSettings(row) {
  */
 async function restoreAndVerifyOriginalSettings() {
   await prisma.shopSettings.update({
-    where: { singleton: true },
+    where: { shopId: TEST_SHOP_ID },
     data: {
       name: originalSettings.name,
       phone: originalSettings.phone,
@@ -98,7 +104,7 @@ async function restoreAndVerifyOriginalSettings() {
     },
   });
 
-  const readBack = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const readBack = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
   const expected = JSON.stringify(serializeSettings(originalSettings));
   const actual = JSON.stringify(serializeSettings(readBack));
   if (actual !== expected) {
@@ -115,7 +121,7 @@ let originalSettings = null;
 let settingsCaptured = false;
 
 try {
-  originalSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  originalSettings = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
   settingsCaptured = true;
 
   // Start from a known baseline row so every assertion below is against
@@ -126,8 +132,8 @@ try {
   // applyShopSettingsUpdateSync itself accepts.
   const seedData = { name: "Seed Shop", phone: "03001112222", address: null, tagline: null, defaultAdvancePercent: null, defaultPrices: {} };
   const seeded = await prisma.shopSettings.upsert({
-    where: { singleton: true },
-    create: { singleton: true, ...seedData },
+    where: { shopId: TEST_SHOP_ID },
+    create: { shopId: TEST_SHOP_ID, ...seedData },
     update: seedData,
   });
 
@@ -136,14 +142,14 @@ try {
   // ══════════════════════════════════════════════════════════════════
   console.log("1a. First legit edit succeeds");
   const baseline1 = seeded.updatedAt.toISOString();
-  const r1a = await applyShopSettingsUpdateSync({ ...fields({ name: "First Legit Edit" }), baseUpdatedAt: baseline1 });
+  const r1a = await applyShopSettingsUpdateSync(TEST_SHOP_ID, { ...fields({ name: "First Legit Edit" }), baseUpdatedAt: baseline1 });
   check("first edit succeeds", r1a.ok === true);
 
-  const afterR1a = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+  const afterR1a = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId: TEST_SHOP_ID } });
   check("the name was actually updated", afterR1a.name === "First Legit Edit");
 
   console.log("1b. Stale baseline + different content -> real conflict");
-  const r1b = await applyShopSettingsUpdateSync({
+  const r1b = await applyShopSettingsUpdateSync(TEST_SHOP_ID, {
     ...fields({ name: "Second Edit, Stale Baseline, Different Content" }),
     baseUpdatedAt: baseline1, // deliberately stale — same as before the first edit
   });
@@ -152,7 +158,7 @@ try {
     "the conflict reports the ACTUAL current updatedAt",
     !r1b.ok && r1b.reason === "conflict" && r1b.serverUpdatedAt === afterR1a.updatedAt.toISOString()
   );
-  const afterR1b = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+  const afterR1b = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId: TEST_SHOP_ID } });
   check("the rejected conflicting edit did NOT overwrite the stored name", afterR1b.name === "First Legit Edit");
 
   // ══════════════════════════════════════════════════════════════════
@@ -160,7 +166,7 @@ try {
   //    success, not a conflict (a retried/duplicate sync attempt)
   // ══════════════════════════════════════════════════════════════════
   console.log("2. Stale baseline + identical content already applied -> idempotent success");
-  const r2 = await applyShopSettingsUpdateSync({
+  const r2 = await applyShopSettingsUpdateSync(TEST_SHOP_ID, {
     ...fields({ name: "First Legit Edit" }), // identical to what's already stored
     baseUpdatedAt: baseline1, // still stale
   });
@@ -171,10 +177,10 @@ try {
   //    replays idempotently; neither reports a false conflict
   // ══════════════════════════════════════════════════════════════════
   console.log("3. Two concurrent identical updates both succeed");
-  const beforeR3 = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+  const beforeR3 = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId: TEST_SHOP_ID } });
   const [r3a, r3b] = await Promise.all([
-    applyShopSettingsUpdateSync({ ...fields({ name: "Concurrent Edit" }), baseUpdatedAt: beforeR3.updatedAt.toISOString() }),
-    applyShopSettingsUpdateSync({ ...fields({ name: "Concurrent Edit" }), baseUpdatedAt: beforeR3.updatedAt.toISOString() }),
+    applyShopSettingsUpdateSync(TEST_SHOP_ID, { ...fields({ name: "Concurrent Edit" }), baseUpdatedAt: beforeR3.updatedAt.toISOString() }),
+    applyShopSettingsUpdateSync(TEST_SHOP_ID, { ...fields({ name: "Concurrent Edit" }), baseUpdatedAt: beforeR3.updatedAt.toISOString() }),
   ]);
   check("both concurrent identical requests report success", r3a.ok === true && r3b.ok === true);
 
@@ -183,13 +189,13 @@ try {
   //    client's own local parse — re-validates independently)
   // ══════════════════════════════════════════════════════════════════
   console.log("4. Invalid input is rejected server-side, independent of any client-side check");
-  const beforeR4 = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
-  const r4 = await applyShopSettingsUpdateSync({
+  const beforeR4 = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId: TEST_SHOP_ID } });
+  const r4 = await applyShopSettingsUpdateSync(TEST_SHOP_ID, {
     ...fields({ name: "Should Not Apply", defaultAdvancePercent: "999" }),
     baseUpdatedAt: beforeR4.updatedAt.toISOString(),
   });
   check("rejected as invalid-input", !r4.ok && r4.reason === "invalid-input");
-  const afterR4 = await prisma.shopSettings.findUniqueOrThrow({ where: { singleton: true } });
+  const afterR4 = await prisma.shopSettings.findUniqueOrThrow({ where: { shopId: TEST_SHOP_ID } });
   check("the invalid edit did not change the stored name", afterR4.name === beforeR4.name);
 } catch (err) {
   console.error("Unexpected error during test:", err);
@@ -220,8 +226,8 @@ try {
     if (!originalSettings) {
       // Genuinely no row existed beforehand — this test's own seed
       // upsert created it, so removing it is the correct restore.
-      await prisma.shopSettings.deleteMany({ where: { singleton: true } });
-      const readBack = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+      await prisma.shopSettings.deleteMany({ where: { shopId: TEST_SHOP_ID } });
+      const readBack = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
       if (readBack) {
         throw new Error("the singleton row created by this test's seed still exists after attempting to delete it.");
       }

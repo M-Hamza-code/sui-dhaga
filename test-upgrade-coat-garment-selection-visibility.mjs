@@ -21,6 +21,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -60,7 +66,7 @@ const snapshotIds = [];
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-VIS-${suffix}`, name: "Garment Selection Visibility Test Customer", phonePrimary: "03000000005" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-VIS-${suffix}`, name: "Garment Selection Visibility Test Customer", phonePrimary: "03000000005" },
   });
   customerId = customer.id;
 
@@ -112,12 +118,12 @@ try {
   //      which entry "needs" which, and that this never changes pricing. ─
   console.log("2. Real order — two non-overridden entries, different selections, shared snapshot");
   const sharedSnapshot = await prisma.measurementSnapshot.create({
-    data: { coatLength: "41.0", waistcoatLength: "29.0" },
+    data: { shopId: TEST_SHOP_ID, coatLength: "41.0", waistcoatLength: "29.0" },
   });
   snapshotIds.push(sharedSnapshot.id);
   const sharedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-VIS-SHARED-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-VIS-SHARED-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       princeCoatUnitPrice: "5000.00",
@@ -125,8 +131,8 @@ try {
       defaultMeasurementSnapshot: { connect: { id: sharedSnapshot.id } },
       items: {
         create: [
-          { position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no own override -> inherits shared snapshot
-          { position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // no own override -> inherits shared snapshot
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT" }, // no own override -> inherits shared snapshot
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT", coatGarmentSelection: "WAISTCOAT" }, // no own override -> inherits shared snapshot
         ],
       },
     },
@@ -155,14 +161,14 @@ try {
   // ── 3. Per-item override display filtering is unaffected by the
   //      shared-block fix — still exactly that entry's own selection. ──
   console.log("3. Per-item override display filtering (Scenario 4 — unaffected by the shared-block change)");
-  const overrideSnapshot = await prisma.measurementSnapshot.create({ data: { coatLength: "42.0" } });
+  const overrideSnapshot = await prisma.measurementSnapshot.create({ data: { shopId: TEST_SHOP_ID, coatLength: "42.0" } });
   snapshotIds.push(overrideSnapshot.id);
   const overrideOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-VIS-OVERRIDE-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-VIS-OVERRIDE-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT", measurementSnapshot: { connect: { id: overrideSnapshot.id } } }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "PRINCE_COAT", measurementSnapshot: { connect: { id: overrideSnapshot.id } } }] },
     },
     include: { items: true },
   });
@@ -176,10 +182,10 @@ try {
   console.log("4. Historical NULL selection resolves as BOTH for display filtering too");
   const legacyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-VIS-LEGACY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-VIS-LEGACY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
-      items: { create: [{ position: 1, measurementMode: "COAT" }] }, // coatGarmentSelection omitted -> NULL
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT" }] }, // coatGarmentSelection omitted -> NULL
     },
     include: { items: true },
   });

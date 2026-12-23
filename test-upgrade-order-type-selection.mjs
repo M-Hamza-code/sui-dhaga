@@ -26,6 +26,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -61,7 +67,7 @@ let originalDefaultPrices;
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-OTS-${suffix}`, name: "Order Type Selection Test Customer", phonePrimary: "03000000006" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-OTS-${suffix}`, name: "Order Type Selection Test Customer", phonePrimary: "03000000006" },
   });
   customerId = customer.id;
 
@@ -69,7 +75,7 @@ try {
   console.log("1. Mixed Kameez/Shalwar + Coat order — Receipt's itemized Kameez/Shalwar line");
   const mixedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-OTS-MIXED-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-OTS-MIXED-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -79,9 +85,9 @@ try {
       waistcoatUnitPrice: "3000.00",
       items: {
         create: [
-          { position: 1 },
-          { position: 2 },
-          { position: 3, measurementMode: "COAT", coatGarmentSelection: "BOTH" },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1 },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2 },
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 3, measurementMode: "COAT", coatGarmentSelection: "BOTH" },
         ],
       },
     },
@@ -103,13 +109,13 @@ try {
   console.log("2. Kameez/Shalwar-only order — no Kameez/Shalwar breakdown line (unaffected, exactly as before)");
   const kameezOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-OTS-KAMEEZONLY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-OTS-KAMEEZONLY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
       totalAmount: "3000.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
     include: { items: true },
   });
@@ -125,14 +131,14 @@ try {
   console.log("3. Coat/Waistcoat-only order — Kameez/Shalwar line computes to exactly 0.00");
   const coatOnlyOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-OTS-COATONLY-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-OTS-COATONLY-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "8000.00",
       advanceAmount: "0.00",
       princeCoatUnitPrice: "5000.00",
       waistcoatUnitPrice: "3000.00",
-      items: { create: [{ position: 1, measurementMode: "COAT", coatGarmentSelection: "BOTH" }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1, measurementMode: "COAT", coatGarmentSelection: "BOTH" }] },
     },
     include: { items: true },
   });
@@ -156,11 +162,11 @@ try {
   // restores the exact original defaultPrices value afterward. If no
   // ShopSettings row exists yet in this environment, this one check is
   // skipped rather than fabricating a placeholder shop record.
-  const existingSettings = await prisma.shopSettings.findUnique({ where: { singleton: true } });
+  const existingSettings = await prisma.shopSettings.findUnique({ where: { shopId: TEST_SHOP_ID } });
   if (existingSettings) {
     originalDefaultPrices = existingSettings.defaultPrices;
     await prisma.shopSettings.update({
-      where: { singleton: true },
+      where: { shopId: TEST_SHOP_ID },
       data: { defaultPrices: { ...existingSettings.defaultPrices, SIMPLE: "9999.00" } },
     });
     const reread = await prisma.order.findUniqueOrThrow({ where: { id: mixedOrder.id }, include: { items: { orderBy: { position: "asc" } } } });
@@ -180,7 +186,7 @@ try {
   // step 4 touched it (only runs at all if step 4 actually found and
   // modified the existing singleton row).
   if (typeof originalDefaultPrices !== "undefined") {
-    await prisma.shopSettings.update({ where: { singleton: true }, data: { defaultPrices: originalDefaultPrices } }).catch(() => {});
+    await prisma.shopSettings.update({ where: { shopId: TEST_SHOP_ID }, data: { defaultPrices: originalDefaultPrices } }).catch(() => {});
   }
   for (const orderId of orderIds) {
     await prisma.orderItem.deleteMany({ where: { orderId } }).catch(() => {});

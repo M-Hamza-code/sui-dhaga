@@ -149,7 +149,7 @@ export async function applyOrderUpdateSync(
 ): Promise<OrderUpdateSyncResult> {
   // Validate first (cheap, no DB write) — same ordering validateOrderInput's
   // other two callers (createOrder, applyOrderCreateSync) already use.
-  const result = await validateOrderInput(formData);
+  const result = await validateOrderInput(shopId, formData);
   if ("error" in result) {
     return { ok: false, reason: "invalid-input", message: result.error };
   }

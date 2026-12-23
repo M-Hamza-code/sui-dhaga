@@ -21,6 +21,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -60,6 +66,7 @@ try {
   console.log("2. Measurement.armHole / Measurement.kohni");
   const customer = await prisma.customer.create({
     data: {
+      shopId: TEST_SHOP_ID,
       customerCode: `TEST-${suffix}`,
       name: "Regression Test Customer",
       phonePrimary: "03000000000",
@@ -69,6 +76,7 @@ try {
 
   const measurement = await prisma.measurement.create({
     data: {
+      shopId: TEST_SHOP_ID,
       customerId,
       chest: "42.00",
       armHole: "17.5",
@@ -88,7 +96,7 @@ try {
   // ── 3. MeasurementSnapshot armHole/kohni round-trip ────────────────────
   console.log("3. MeasurementSnapshot.armHole / MeasurementSnapshot.kohni");
   const snapshot = await prisma.measurementSnapshot.create({
-    data: { armHole: "17.5", kohni: "9.37", isBackfilled: false },
+    data: { shopId: TEST_SHOP_ID, armHole: "17.5", kohni: "9.37", isBackfilled: false },
   });
   snapshotId = snapshot.id;
   check("snapshot armHole/kohni saved", snapshot.armHole.toString() === "17.5" && snapshot.kohni.toString() === "9.37");
@@ -98,7 +106,7 @@ try {
   const chosenPancha = panchaOptions[1]; // "Jaali Pancha"
   const order = await prisma.order.create({
     data: {
-      orderNumber: `TEST-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",

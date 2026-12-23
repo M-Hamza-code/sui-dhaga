@@ -101,9 +101,13 @@ try {
     .map((line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
   check("no functional redirect( call exists in the actual code", !/\bredirect\(/.test(codeOnly));
+  // Four since multi-tenancy: session, no-shop, and both validations.
+  // The no-shop path exists for exactly the same reason as the session
+  // one — this action is invoked straight from a client component,
+  // where a thrown redirect does not reliably propagate.
   check(
-    "all three failure paths (session, and both validations) now return an explicit {ok:false,...} object",
-    (source.match(/return \{ ok: false, error:/g) ?? []).length === 3
+    "all four failure paths (session, shop, and both validations) now return an explicit {ok:false,...} object",
+    (source.match(/return \{ ok: false, error:/g) ?? []).length === 4
   );
   check("the success path returns an explicit {ok:true,...} object", /return \{\s*ok: true,/.test(source));
 
@@ -125,10 +129,13 @@ try {
   // not every other, unrelated export in these shared files (which
   // legitimately use requireSession()/redirect() for their own separate
   // Server Actions, e.g. createOrder, deleteCustomer).
+  // generateOrderNumber/generateCustomerCode moved to tenancy/codes.ts
+  // when the sequences became per-shop; the dependency itself is
+  // unchanged, only where it lives.
   const dependencyFunctions = [
     { file: "./src/lib/order-actions.ts", name: "validateOrderInput" },
-    { file: "./src/lib/order-actions.ts", name: "generateOrderNumber" },
-    { file: "./src/lib/customer-actions.ts", name: "generateCustomerCode" },
+    { file: "./src/lib/tenancy/codes.ts", name: "generateOrderNumber" },
+    { file: "./src/lib/tenancy/codes.ts", name: "generateCustomerCode" },
   ];
   let thirdOccurrenceFound = false;
   for (const { file, name } of dependencyFunctions) {
@@ -144,7 +151,11 @@ try {
     const body = lines
       .slice(startIndex, endIndex === -1 ? undefined : endIndex + 1)
       .map((line) => line.replace(/\/\/.*$/, ""))
-      .join("\n");
+      .join("\n")
+      // Block comments too, not just line comments: a doc comment that
+      // EXPLAINS why requireSession() is deliberately not called here
+      // would otherwise read as the call itself.
+      .replace(/\/\*[\s\S]*?\*\//g, "");
     if (/\bredirect\(|requireSession\(/.test(body)) {
       console.error(`  -> found in ${name} (${file})`);
       thirdOccurrenceFound = true;
@@ -173,7 +184,11 @@ try {
   orderFd.set("kameezQuantity", "0");
   orderFd.set("princeCoatQuantity", "0");
   orderFd.set("waistcoatQuantity", "0");
-  const orderResult = await validateOrderInput(orderFd);
+  // validateOrderInput takes the tenant first since multi-tenancy —
+  // it checks design-option selections against that shop's own
+  // catalogue. This case fails before any option lookup, so the id's
+  // value is irrelevant; it just has to be present.
+  const orderResult = await validateOrderInput("shop-irrelevant-for-this-case", orderFd);
   check(
     "an order with no garments still fails with the same existing message",
     "error" in orderResult && orderResult.error === "Add at least one Kameez/Shalwar suit, Prince Coat, or Waistcoat entry."

@@ -56,9 +56,18 @@ async function loadDefault(relPath) {
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 const { parseCustomerInput } = await loadDefault("./src/lib/customer-validation.ts");
-const { generateCustomerCode } = await loadDefault("./src/lib/customer-actions.ts");
-const { validateOrderInput, generateOrderNumber } = await loadDefault("./src/lib/order-actions.ts");
+// Both code generators moved to tenancy/codes.ts when the sequences
+// became per-shop; the functions themselves are unchanged apart from
+// taking the shop they number within.
+const { generateCustomerCode, generateOrderNumber } = await loadDefault("./src/lib/tenancy/codes.ts");
+const { validateOrderInput } = await loadDefault("./src/lib/order-actions.ts");
 const { buildOrderCreateData } = await loadDefault("./src/lib/order-build.ts");
 const { isUniqueConstraintError } = await loadDefault("./src/lib/prisma-errors.ts");
 
@@ -104,7 +113,9 @@ try {
   const formData = buildSubmittedFormData();
   const customerResult = parseCustomerInput(formData);
   check("customer input parses", customerResult.success === true);
-  const orderResult = await validateOrderInput(formData);
+  // validateOrderInput takes the tenant first since multi-tenancy —
+  // design-option selections are checked against that shop's catalogue.
+  const orderResult = await validateOrderInput(TEST_SHOP_ID, formData);
   check("order input validates", !("error" in orderResult));
 
   const { name, phonePrimary, phoneSecondary, address } = customerResult.data;
@@ -114,14 +125,14 @@ try {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       created = await prisma.$transaction(async (tx) => {
-        const customerCode = await generateCustomerCode(tx);
+        const customerCode = await generateCustomerCode(tx, TEST_SHOP_ID);
         const customer = await tx.customer.create({
-          data: { customerCode, name, phonePrimary, phoneSecondary: phoneSecondary ?? null, address: address ?? null, createdById: adminUser.id },
+          data: { shopId: TEST_SHOP_ID, customerCode, name, phonePrimary, phoneSecondary: phoneSecondary ?? null, address: address ?? null, createdById: adminUser.id },
           select: { id: true, customerCode: true, updatedAt: true },
         });
-        const orderNumber = await generateOrderNumber(tx);
+        const orderNumber = await generateOrderNumber(tx, TEST_SHOP_ID);
         const order = await tx.order.create({
-          data: buildOrderCreateData(customer.id, orderNumber, adminUser.id, validatedOrder),
+          data: buildOrderCreateData(TEST_SHOP_ID, customer.id, orderNumber, adminUser.id, validatedOrder),
           select: { id: true, orderNumber: true, status: true, updatedAt: true },
         });
         return {
@@ -217,7 +228,7 @@ try {
   //    which is deliberately NOT spun up here (an earlier attempt at
   //    exactly that hung unexplainedly for 39+ minutes mid-investigation
   //    — not worth the risk for this test). In its place, this calls
-  //    applyOrderStatusUpdate() directly — the EXACT SAME production
+  //    applyOrderStatusUpdate(TEST_SHOP_ID, ) directly — the EXACT SAME production
   //    function the real /api/sync/order-status route calls, just
   //    invoked without the HTTP hop — to apply the dispatch exactly as
   //    the real server would, then mirrors the real success handler's
@@ -229,7 +240,7 @@ try {
 
   const queueAfterReady = await db.syncQueue.toArray();
   const readyItem = queueAfterReady.find((i) => i.op === "UPDATE_ORDER_STATUS" && i.payload.status === "READY");
-  const readyDispatch = await applyOrderStatusUpdate(created.customerId, created.orderId, "READY", readyItem.payload.baseUpdatedAt);
+  const readyDispatch = await applyOrderStatusUpdate(TEST_SHOP_ID, created.customerId, created.orderId, "READY", readyItem.payload.baseUpdatedAt);
   check("the real server-side update logic accepts it (correct baseline, no false conflict)", readyDispatch.ok === true);
   // Mirror the real success handler (sync-engine.ts) by hand — same
   // fields, same values it would apply from a genuine 200 response.
@@ -253,7 +264,7 @@ try {
   const queueAfterDelivered = await db.syncQueue.toArray();
   const deliveredItem = queueAfterDelivered.find((i) => i.op === "UPDATE_ORDER_STATUS" && i.payload.status === "DELIVERED");
   check("this second change's payload carries the newly-advanced baseline, not the original", deliveredItem.payload.baseUpdatedAt === readyDispatch.updatedAt);
-  const deliveredDispatch = await applyOrderStatusUpdate(created.customerId, created.orderId, "DELIVERED", deliveredItem.payload.baseUpdatedAt);
+  const deliveredDispatch = await applyOrderStatusUpdate(TEST_SHOP_ID, created.customerId, created.orderId, "DELIVERED", deliveredItem.payload.baseUpdatedAt);
   check("the real server-side update logic accepts the second change too", deliveredDispatch.ok === true);
   await db.orders.update(created.orderId, { syncStatus: "synced", updatedAt: deliveredDispatch.updatedAt, baseUpdatedAt: deliveredDispatch.updatedAt });
 

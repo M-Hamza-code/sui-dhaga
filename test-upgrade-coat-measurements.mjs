@@ -22,6 +22,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -42,6 +48,7 @@ try {
   console.log("1. CoatMeasurement profile (persistent per-customer)");
   const customer = await prisma.customer.create({
     data: {
+      shopId: TEST_SHOP_ID,
       customerCode: `TEST-COAT-${suffix}`,
       name: "Coat Regression Test Customer",
       phonePrimary: "03000000001",
@@ -49,9 +56,10 @@ try {
   });
   customerId = customer.id;
 
-  await prisma.measurement.create({ data: { customerId, chest: "42.00" } });
+  await prisma.measurement.create({ data: { shopId: TEST_SHOP_ID, customerId, chest: "42.00" } });
   const coatMeasurement = await prisma.coatMeasurement.create({
     data: {
+      shopId: TEST_SHOP_ID,
       customerId,
       coatLength: "30.5",
       coatShoulder: "18",
@@ -79,7 +87,7 @@ try {
   // in place, never create a second row.
   await prisma.coatMeasurement.upsert({
     where: { customerId },
-    create: { customerId, coatLength: "31" },
+    create: { shopId: TEST_SHOP_ID, customerId, coatLength: "31" },
     update: { coatLength: "31" },
   });
   const afterUpsert = await prisma.coatMeasurement.findMany({ where: { customerId } });
@@ -89,13 +97,14 @@ try {
   // ── 2. MeasurementSnapshot coat/waistcoat columns ───────────────────────
   console.log("2. MeasurementSnapshot coat*/waistcoat* columns");
   const kameezSnapshot = await prisma.measurementSnapshot.create({
-    data: { length: "40", chest: "42", isBackfilled: false },
+    data: { shopId: TEST_SHOP_ID, length: "40", chest: "42", isBackfilled: false },
   });
   snapshotIds.push(kameezSnapshot.id);
   check("a plain Kameez/Shalwar snapshot has every coat/waistcoat field null", kameezSnapshot.coatLength === null && kameezSnapshot.waistcoatLength === null);
 
   const coatSnapshot = await prisma.measurementSnapshot.create({
     data: {
+      shopId: TEST_SHOP_ID,
       coatLength: "30.5",
       coatBicep: "12.25",
       waistcoatLength: "24",
@@ -114,7 +123,7 @@ try {
   console.log("3. Order.measurementMode default, and Suit Type/Cuff/Ghera 'Not Specified'");
   const kameezOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-COAT-K-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-COAT-K-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -127,7 +136,7 @@ try {
 
   const notSpecifiedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-COAT-NS-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-COAT-NS-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       // Deliberately omitting suitType/cuffType/gheraType entirely — "Not
@@ -142,7 +151,7 @@ try {
 
   const coatOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-COAT-C-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-COAT-C-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       measurementMode: "COAT",
@@ -167,7 +176,7 @@ try {
   console.log("4. OrderItem.measurementMode (\"ideally, an order should also support both garment types\")");
   const mixedOrder = await prisma.order.create({
     data: {
-      orderNumber: `TEST-COAT-MIX-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-COAT-MIX-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       suitType: "SIMPLE",
@@ -176,8 +185,8 @@ try {
       // Order-level default is KAMEEZ_SHALWAR (implicit).
       items: {
         create: [
-          { position: 1 }, // inherits the order's own KAMEEZ_SHALWAR mode
-          { position: 2, measurementMode: "COAT" }, // this one suit is Coat instead
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }, // inherits the order's own KAMEEZ_SHALWAR mode
+          { shop: { connect: { id: TEST_SHOP_ID } }, position: 2, measurementMode: "COAT" }, // this one suit is Coat instead
         ],
       },
     },

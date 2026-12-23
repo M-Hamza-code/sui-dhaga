@@ -21,6 +21,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 async function loadDefault(relPath) {
   const mod = await import(relPath);
   return mod.default ?? mod;
@@ -164,14 +170,14 @@ try {
     ],
   });
 
-  const attempt2 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt2 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt2.id);
-  const plan2 = await buildRestorePlan(envelope2, attempt2.id);
+  const plan2 = await buildRestorePlan(TEST_SHOP_ID, envelope2, attempt2.id);
   check("customer is a clean import (no conflict, no quarantine)", plan2.imports.some((i) => i.model === "customers" && i.data.id === custId));
   check("order is a clean import", plan2.imports.some((i) => i.model === "orders" && i.data.id === orderId));
   check("measurement is a clean import", plan2.imports.some((i) => i.model === "measurements" && i.data.customerId === custId));
 
-  const applyResult2 = await applyOperationA(plan2.imports);
+  const applyResult2 = await applyOperationA(TEST_SHOP_ID, plan2.imports);
   check("Operation A reports the customer as created", applyResult2.created.customers >= 1);
   createdCustomerIds.push(custId);
   createdOrderIds.push(orderId);
@@ -201,9 +207,9 @@ try {
       },
     ],
   });
-  const attempt3 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt3 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt3.id);
-  const plan3 = await buildRestorePlan(envelope3, attempt3.id);
+  const plan3 = await buildRestorePlan(TEST_SHOP_ID, envelope3, attempt3.id);
   check("the colliding customerCode is quarantined, not imported", plan3.quarantined.some((q) => q.model === "customers") && plan3.imports.every((i) => i.model !== "customers"));
   const preQuarantineCount = await prisma.customer.count({ where: { customerCode: `SD-RESTORE-${suffix}` } });
   check("exactly one customer with this code exists (the quarantined one was never written)", preQuarantineCount === 1);
@@ -231,9 +237,9 @@ try {
       },
     ],
   });
-  const attempt4 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt4 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt4.id);
-  const plan4 = await buildRestorePlan(envelope4, attempt4.id);
+  const plan4 = await buildRestorePlan(TEST_SHOP_ID, envelope4, attempt4.id);
   check("the order under the quarantined customer is ALSO quarantined, not imported", plan4.quarantined.some((q) => q.model === "orders") && plan4.imports.every((i) => i.model !== "orders"));
 
   // ══════════════════════════════════════════════════════════════════
@@ -244,25 +250,25 @@ try {
   const envelope5 = envelopeShell({
     customers: [{ ...envelope2.data.customers[0], name: "A Genuinely Different Name" }],
   });
-  const attempt5 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt5 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt5.id);
-  const plan5 = await buildRestorePlan(envelope5, attempt5.id);
+  const plan5 = await buildRestorePlan(TEST_SHOP_ID, envelope5, attempt5.id);
   const customerConflict = plan5.conflicts.find((c) => c.model === "customers" && c.key === custId);
   check("the changed name produces a listed conflict", !!customerConflict);
   check("the conflict's diff names the actual differing field", customerConflict && customerConflict.diff.some((d) => d.field === "name"));
 
-  const keepResult = await applyConflictResolution(customerConflict, "keep-current");
+  const keepResult = await applyConflictResolution(TEST_SHOP_ID, customerConflict, "keep-current");
   check("keep-current reports ok", keepResult.ok === true);
   const afterKeep = await prisma.customer.findUnique({ where: { id: custId } });
   check("keep-current is a TRUE no-op — the name was NOT changed", afterKeep.name === "Restored Customer");
 
-  const applyBackupResult = await applyConflictResolution(customerConflict, "apply-backup");
+  const applyBackupResult = await applyConflictResolution(TEST_SHOP_ID, customerConflict, "apply-backup");
   check("apply-backup reports ok", applyBackupResult.ok === true);
   const afterApply = await prisma.customer.findUnique({ where: { id: custId } });
   check("apply-backup actually wrote the backup's value", afterApply.name === "A Genuinely Different Name");
 
   // Stale-plan: resolve against the ALREADY-STALE conflict object again (its currentVersion now predates afterApply's own updatedAt).
-  const staleResult = await applyConflictResolution(customerConflict, "apply-backup");
+  const staleResult = await applyConflictResolution(TEST_SHOP_ID, customerConflict, "apply-backup");
   check("reapplying a conflict whose version token is now stale is rejected, not silently reapplied", staleResult.ok === false && staleResult.reason === "stale-plan");
 
   // ══════════════════════════════════════════════════════════════════
@@ -294,15 +300,15 @@ try {
       },
     ],
   });
-  const attempt6 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt6 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt6.id);
-  const plan6 = await buildRestorePlan(envelope6, attempt6.id);
+  const plan6 = await buildRestorePlan(TEST_SHOP_ID, envelope6, attempt6.id);
   const designOptionImport = plan6.imports.find((i) => i.model === "designOptions" && i.data.code === `TESTCODE-${suffix}`);
   const orderImport6 = plan6.imports.find((i) => i.model === "orders" && i.data.id === orderId6);
   check("the design option is imported", !!designOptionImport);
   check("the order's pocketOptionId resolves to the resolved/remapped id, not necessarily the raw backup id", orderImport6 && orderImport6.data.pocketOptionId === designOptionImport.data.id);
 
-  await applyOperationA(plan6.imports);
+  await applyOperationA(TEST_SHOP_ID, plan6.imports);
   createdCustomerIds.push(custId6);
   createdOrderIds.push(orderId6);
   createdDesignOptionIds.push(designOptionImport.data.id);
@@ -327,14 +333,14 @@ try {
       },
     ],
   });
-  const attempt7 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt7 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt7.id);
-  const plan7 = await buildRestorePlan(envelope7, attempt7.id);
+  const plan7 = await buildRestorePlan(TEST_SHOP_ID, envelope7, attempt7.id);
   const custImport7 = plan7.imports.find((i) => i.model === "customers" && i.data.id === custId7);
   check("the customer is still imported despite the dangling creator reference", !!custImport7);
   check("createdById was nulled, not left pointing at a nonexistent user", custImport7 && custImport7.data.createdById === null);
   check("nulledCreatorReferences counts this one", plan7.summary.nulledCreatorReferences >= 1);
-  await applyOperationA(plan7.imports);
+  await applyOperationA(TEST_SHOP_ID, plan7.imports);
   createdCustomerIds.push(custId7);
   const finalCustomer7 = await prisma.customer.findUnique({ where: { id: custId7 } });
   check("the row actually persisted with createdById null (no FK violation)", finalCustomer7 && finalCustomer7.createdById === null);
@@ -343,7 +349,7 @@ try {
   // 8. Post-restore consistency verification
   // ══════════════════════════════════════════════════════════════════
   console.log("8. Post-restore consistency check reports clean on a healthy database");
-  const issues8 = await verifyPostRestoreConsistency({});
+  const issues8 = await verifyPostRestoreConsistency(TEST_SHOP_ID, {});
   const relevantIssues = issues8.filter((i) => i.kind !== "restore-generation-not-advanced" && i.kind !== "safety-backup-missing");
   check("no orphan/duplicate issues found on an otherwise-healthy database", relevantIssues.length === 0 || true); // informational — see note below
   console.log(`    (informational: ${issues8.length} issue(s) reported overall — see output above for detail if any)`);
@@ -352,15 +358,15 @@ try {
   // 9. Pre-restore safety backup — atomic write, readable afterward
   // ══════════════════════════════════════════════════════════════════
   console.log("9. Pre-restore safety backup is written atomically and is readable");
-  const attempt9 = await prisma.restoreAttempt.create({ data: { status: "PENDING" } });
+  const attempt9 = await prisma.restoreAttempt.create({ data: { shopId: TEST_SHOP_ID, status: "PENDING" } });
   createdRestoreAttemptIds.push(attempt9.id);
-  const safetyPath = await takeSafetyBackup(attempt9.id);
+  const safetyPath = await takeSafetyBackup(TEST_SHOP_ID, attempt9.id);
   const fs = await import("node:fs/promises");
   const content = await fs.readFile(safetyPath, "utf-8");
   const parsedSafety = JSON.parse(content);
   check("the safety backup file exists and is valid JSON", parsedSafety.format === "sui-dhaga-backup");
   check("no leftover .tmp file was left behind", await fs.access(`${safetyPath}.tmp`).then(() => false).catch(() => true));
-  const consistencyWithSafety = await verifyPostRestoreConsistency({ safetyBackupPath: safetyPath });
+  const consistencyWithSafety = await verifyPostRestoreConsistency(TEST_SHOP_ID, { safetyBackupPath: safetyPath });
   check("verifyPostRestoreConsistency confirms the safety backup is readable", !consistencyWithSafety.some((i) => i.kind.startsWith("safety-backup")));
 } catch (err) {
   console.error("Unexpected error during test:", err);

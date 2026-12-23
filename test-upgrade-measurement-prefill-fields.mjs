@@ -20,6 +20,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 let failures = 0;
 function check(label, condition) {
   if (condition) {
@@ -57,14 +63,14 @@ const snapshotIds = [];
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-PREFILL-${suffix}`, name: "Measurement Prefill Fields Test Customer", phonePrimary: "03000000009" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-PREFILL-${suffix}`, name: "Measurement Prefill Fields Test Customer", phonePrimary: "03000000009" },
   });
   customerId = customer.id;
 
   // ── 1. Shared default snapshot — Edit Order's own defaultMeasurement. ─
   console.log("1. Edit Order's shared default measurement — armHole/kohni survive fromSnapshot()");
   const defaultSnapshot = await prisma.measurementSnapshot.create({
-    data: { length: "40.0", armHole: "18.5", kohni: "22.0" },
+    data: { shopId: TEST_SHOP_ID, length: "40.0", armHole: "18.5", kohni: "22.0" },
   });
   snapshotIds.push(defaultSnapshot.id);
   {
@@ -78,7 +84,7 @@ try {
   //      a genuinely different code path/snapshot row than the default. ─
   console.log("2. Edit Order's per-suit override measurement — armHole/kohni survive independently");
   const overrideSnapshot = await prisma.measurementSnapshot.create({
-    data: { length: "41.0", armHole: "19.0", kohni: "23.5" },
+    data: { shopId: TEST_SHOP_ID, length: "41.0", armHole: "19.0", kohni: "23.5" },
   });
   snapshotIds.push(overrideSnapshot.id);
   {
@@ -99,23 +105,23 @@ try {
   //      columns for a plain findUnique, so that branch always worked).
   console.log("3. New-order prefill — the 'latest snapshot is newer than the live Measurement row' branch");
   const oldMeasurement = await prisma.measurement.create({
-    data: { customerId, length: "38.0", armHole: "17.0", kohni: "20.0" },
+    data: { shopId: TEST_SHOP_ID, customerId, length: "38.0", armHole: "17.0", kohni: "20.0" },
   });
   // A real order's own snapshot, created afterward, is necessarily newer.
   await new Promise((resolve) => setTimeout(resolve, 10));
   const newerSnapshot = await prisma.measurementSnapshot.create({
-    data: { length: "39.0", armHole: "18.0", kohni: "21.0" },
+    data: { shopId: TEST_SHOP_ID, length: "39.0", armHole: "18.0", kohni: "21.0" },
   });
   snapshotIds.push(newerSnapshot.id);
   const order = await prisma.order.create({
     data: {
-      orderNumber: `TEST-PREFILL-ORDER-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-PREFILL-ORDER-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "1000.00",
       advanceAmount: "0.00",
       defaultMeasurementSnapshot: { connect: { id: newerSnapshot.id } },
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
   });
   orderIds.push(order.id);

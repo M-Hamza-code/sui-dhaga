@@ -35,3 +35,8 @@ next-env.d.ts
 /backups/
 /logs/
 /tmp-print-preview/
+
+# Restore engine working directories — uploaded backup files and the
+# pre-restore safety dumps. Both contain real customer data and are
+# written at runtime (and by the restore tests), never source.
+/var/

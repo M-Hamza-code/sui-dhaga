@@ -29,6 +29,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 async function loadDefault(relPath) {
   const mod = await import(relPath);
   return mod.default ?? mod;
@@ -82,14 +88,14 @@ let server2;
 try {
   const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
   if (!admin) throw new Error("No seeded ADMIN user found in sui_dhaga_test — cannot test authorization.");
-  const adminToken = await createSessionToken({ sub: admin.id, email: admin.email });
+  const adminToken = await createSessionToken({ sub: admin.id, email: admin.email, shopId: admin.shopId });
 
   // A non-admin session, for the authorization test — temporarily
   // demoting is reverted in `finally` below, never left behind.
   const staffProbe = await prisma.user.create({
-    data: { name: "Restore Upload Test Staff", email: `restore-upload-staff-${Date.now()}@example.com`, passwordHash: "x", role: "STAFF" },
+    data: { shopId: TEST_SHOP_ID, name: "Restore Upload Test Staff", email: `restore-upload-staff-${Date.now()}@example.com`, passwordHash: "x", role: "STAFF" },
   });
-  const staffToken = await createSessionToken({ sub: staffProbe.id, email: staffProbe.email });
+  const staffToken = await createSessionToken({ sub: staffProbe.id, email: staffProbe.email, shopId: staffProbe.shopId });
 
   console.log(`Starting isolated test server on ${BASE} ...`);
   server = spawn(`npx next dev -p ${PORT}`, {

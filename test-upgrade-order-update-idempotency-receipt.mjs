@@ -29,6 +29,12 @@ assertTestDatabase(process.env.DATABASE_URL);
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
 
+// Multi-tenancy — every fixture below belongs to the test
+// database's one shop. Resolved once here rather than repeated at
+// each create; see scripts/lib/test-shop.mjs.
+const { getTestShopId } = await import("./scripts/lib/test-shop.mjs");
+const TEST_SHOP_ID = await getTestShopId(prisma);
+
 // Same CJS/ESM-interop quirk as test-upgrade-sync-dispatch-prep.mjs —
 // named-export destructuring through tsx doesn't resolve reliably here,
 // `.default` does.
@@ -70,18 +76,18 @@ let orderId = null;
 
 try {
   const customer = await prisma.customer.create({
-    data: { customerCode: `TEST-RECEIPT-${suffix}`, name: "Idempotency Receipt Test Customer", phonePrimary: "03000000010" },
+    data: { shopId: TEST_SHOP_ID, customerCode: `TEST-RECEIPT-${suffix}`, name: "Idempotency Receipt Test Customer", phonePrimary: "03000000010" },
   });
   customerId = customer.id;
 
   const order = await prisma.order.create({
     data: {
-      orderNumber: `TEST-RECEIPT-ORDER-${suffix}`,
+      shop: { connect: { id: TEST_SHOP_ID } }, orderNumber: `TEST-RECEIPT-ORDER-${suffix}`,
       customer: { connect: { id: customerId } },
       orderDate: new Date(),
       totalAmount: "500.00",
       advanceAmount: "0.00",
-      items: { create: [{ position: 1 }] },
+      items: { create: [{ shop: { connect: { id: TEST_SHOP_ID } }, position: 1 }] },
     },
   });
   orderId = order.id;
@@ -90,7 +96,7 @@ try {
   // ── 1. Ordinary successful update — baseline case. ────────────────────
   console.log("1. Ordinary update succeeds and writes exactly one receipt");
   const key1 = crypto.randomUUID();
-  const result1 = await applyOrderUpdateSync(customerId, orderId, minimalOrderFormData(), initialUpdatedAt, key1);
+  const result1 = await applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData(), initialUpdatedAt, key1);
   check("first update succeeds", result1.ok === true);
   const receiptCountAfter1 = await prisma.syncOperationReceipt.count({ where: { operationId: key1 } });
   check("exactly one receipt row exists for this operationId", receiptCountAfter1 === 1);
@@ -103,7 +109,7 @@ try {
   console.log("2. Lost-response retry (same key, same payload) replays instead of re-applying");
   const itemCountBefore2 = await prisma.orderItem.count({ where: { orderId } });
   const snapshotCountBefore2 = await prisma.measurementSnapshot.count();
-  const result2 = await applyOrderUpdateSync(customerId, orderId, minimalOrderFormData(), initialUpdatedAt, key1);
+  const result2 = await applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData(), initialUpdatedAt, key1);
   check("retry with the identical frozen baseline + payload reports success", result2.ok === true);
   check("retry's reported updatedAt is identical to the first attempt's (a true replay)", result2.ok && result1.ok && result2.updatedAt === result1.updatedAt);
   const receiptCountAfter2 = await prisma.syncOperationReceipt.count({ where: { operationId: key1 } });
@@ -117,7 +123,7 @@ try {
   //      silently replayed and never treated as an ordinary conflict. ───
   console.log("3. Reused operationId with a genuinely different payload is rejected, not replayed or conflicted");
   const orderBefore3 = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
-  const result3 = await applyOrderUpdateSync(customerId, orderId, minimalOrderFormData({ note: "a completely different note" }), orderBefore3.updatedAt.toISOString(), key1);
+  const result3 = await applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData({ note: "a completely different note" }), orderBefore3.updatedAt.toISOString(), key1);
   check("reusing the key with different content is rejected", result3.ok === false);
   check("the rejection reason is specifically idempotency-key-reuse, not conflict", !result3.ok && result3.reason === "idempotency-key-reuse");
   const orderAfter3 = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
@@ -127,7 +133,7 @@ try {
   console.log("4. A genuinely stale baseline (fresh key) is reported as a real conflict");
   const key4 = crypto.randomUUID();
   const staleBaseline = initialUpdatedAt; // long since superseded by steps 1-3
-  const result4 = await applyOrderUpdateSync(customerId, orderId, minimalOrderFormData({ note: "yet another note" }), staleBaseline, key4);
+  const result4 = await applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData({ note: "yet another note" }), staleBaseline, key4);
   check("a stale baseline under a fresh key is a real conflict", !result4.ok && result4.reason === "conflict");
   check("the conflict reports the order's actual current updatedAt, not the stale one", !result4.ok && result4.reason === "conflict" && result4.serverUpdatedAt === orderAfter3.updatedAt.toISOString());
   const receiptCountAfter4 = await prisma.syncOperationReceipt.count({ where: { operationId: key4 } });
@@ -140,8 +146,8 @@ try {
   const key5 = crypto.randomUUID();
   const orderBefore5 = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
   const [resA, resB] = await Promise.all([
-    applyOrderUpdateSync(customerId, orderId, minimalOrderFormData({ note: "concurrent note" }), orderBefore5.updatedAt.toISOString(), key5),
-    applyOrderUpdateSync(customerId, orderId, minimalOrderFormData({ note: "concurrent note" }), orderBefore5.updatedAt.toISOString(), key5),
+    applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData({ note: "concurrent note" }), orderBefore5.updatedAt.toISOString(), key5),
+    applyOrderUpdateSync(TEST_SHOP_ID, customerId, orderId, minimalOrderFormData({ note: "concurrent note" }), orderBefore5.updatedAt.toISOString(), key5),
   ]);
   check("both concurrent requests report success", resA.ok === true && resB.ok === true);
   check("both report the identical result (no false conflict on either side)", resA.ok && resB.ok && resA.updatedAt === resB.updatedAt);
