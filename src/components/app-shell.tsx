@@ -62,6 +62,7 @@ export function AppShell({
   email,
   shopName,
   shopTagline,
+  shopLogoUrl = null,
   children,
 }: {
   email: string | null;
@@ -74,6 +75,8 @@ export function AppShell({
   shopName: string;
   /** The shop's own address line, when it has saved one. Null is normal and simply renders nothing. */
   shopTagline: string | null;
+  /** URL of the shop's uploaded logo, or null. The name alone is shown when there is none — never a placeholder box. */
+  shopLogoUrl?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "";
@@ -98,14 +101,29 @@ export function AppShell({
             sits on a surface with enough contrast to carry it. */}
         <Link
           href="/overview"
-          className="hidden flex-none items-baseline gap-2 rounded-sm px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 lg:flex lg:flex-col lg:items-start lg:gap-0 lg:border-b lg:border-white/10 lg:px-5 lg:pb-4 lg:pt-5"
+          // The one element that shows below lg as well as above it.
+          // On a phone the rail is a horizontal bar with no room for a
+          // name, but a 24px mark fits and is what tells the person
+          // whose shop they are looking at — which matters more here
+          // than on most products, because the same device may be used
+          // for more than one.
+          className="flex flex-none items-center gap-2.5 rounded-sm px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 lg:items-center lg:gap-3 lg:border-b lg:border-white/10 lg:px-5 lg:pb-4 lg:pt-5"
         >
-          <span className="hidden max-w-full truncate text-[15px] font-semibold tracking-tight text-white lg:inline">
-            {shopName}
-          </span>
-          {shopTagline && (
-            <span className="hidden max-w-full truncate text-[11px] text-white/45 lg:inline">{shopTagline}</span>
+          {shopLogoUrl && (
+            // A white plate behind the mark. Most shop logos are dark
+            // ink on white and would vanish against the indigo rail;
+            // one with real transparency still sits correctly on it.
+            <span className="flex h-7 w-7 flex-none items-center justify-center overflow-hidden rounded bg-white/95 p-0.5 lg:h-9 lg:w-9 lg:p-1">
+              {/* eslint-disable-next-line @next/next/no-img-element -- served from a byte route, not a static asset */}
+              <img src={shopLogoUrl} alt="" className="h-full w-full object-contain" />
+            </span>
           )}
+          <span className="hidden min-w-0 flex-col lg:flex">
+            <span className="max-w-full truncate text-[15px] font-semibold leading-tight tracking-tight text-white">
+              {shopName}
+            </span>
+            {shopTagline && <span className="max-w-full truncate text-[11px] text-white/45">{shopTagline}</span>}
+          </span>
         </Link>
 
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:mt-3 lg:flex-none lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-visible lg:px-3">

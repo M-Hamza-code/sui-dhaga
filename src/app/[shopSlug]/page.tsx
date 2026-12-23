@@ -50,7 +50,11 @@ export default async function ShopSignInPage({
     where: { slug: params.shopSlug },
     // The shop's own settings carry the address it wants shown; the
     // Shop row carries only its operational identity.
-    select: { name: true, isActive: true, settings: { select: { name: true, address: true } } },
+    // logoType, never logo: this only needs to know WHETHER there is a
+    // logo so it can emit the URL. The bytes are the serving route's
+    // job, and pulling them through a page render would put an image
+    // in the HTML payload's memory for nothing.
+    select: { name: true, isActive: true, settings: { select: { name: true, address: true, logoType: true } } },
   });
 
   // An unknown slug is a 404, the same as any other address that is not
@@ -70,7 +74,11 @@ export default async function ShopSignInPage({
       // The receipts name is what the shop calls itself to its own
       // customers; the Shop row's name is what the operator typed when
       // provisioning it. Prefer theirs.
-      shop={{ name: shop.settings?.name?.trim() || shop.name, address: shop.settings?.address?.trim() || null }}
+      shop={{
+        name: shop.settings?.name?.trim() || shop.name,
+        address: shop.settings?.address?.trim() || null,
+        logoUrl: shop.settings?.logoType ? `/api/shops/${params.shopSlug}/logo` : null,
+      }}
       error={signInErrorFrom(searchParams?.error)}
       retryAfterMinutes={Number(searchParams?.retryAfter) || undefined}
     />

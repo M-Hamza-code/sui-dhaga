@@ -705,6 +705,27 @@ model ShopSettings {
   address String?
   tagline String?
 
+  // Shop logo, stored as bytes in this row rather than as a path or a
+  // URL to somewhere else.
+  //
+  // The alternatives were both worse for this product. A file on disk
+  // dies on any host with an ephemeral filesystem, and silently: the
+  // row keeps pointing at a path that stopped existing on the last
+  // deploy. Object storage means an account, credentials and a bucket
+  // policy to get wrong, for one small image per shop.
+  //
+  // A logo is a few tens of kilobytes, written once or twice in a
+  // shop's lifetime and read behind an HTTP cache, so the usual
+  // objection to blobs in a database — that they bloat row scans and
+  // backups — does not bite at this size. It also means the logo is
+  // included in the existing backup/restore path for free, which a file
+  // on disk would not have been. If a shop ever needs galleries rather
+  // than one mark, this moves behind the same /logo URL.
+  logo     Bytes?
+  // The image's real media type, so the route handler can serve it
+  // without sniffing. Null exactly when `logo` is null.
+  logoType String?
+
   // Suit-type -> default price, keyed by the existing SuitType enum
   // values as strings (e.g. {"SIMPLE": "1200", "DESIGNING": "2000"}).
   // A full side table would be overkill for a fixed 5-value enum.

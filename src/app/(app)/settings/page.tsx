@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { requireShopId } from "@/lib/tenancy/shop-context";
@@ -6,6 +7,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { BackupExportControls } from "@/components/backup/backup-export-controls";
 import { ResetLocalDataButton } from "@/components/settings/reset-local-data-button";
+import { LogoUpload } from "@/components/settings/logo-upload";
 import { SyncConflicts } from "@/components/offline/sync-conflicts";
 import { updateShopSettings } from "@/lib/shop-settings-actions";
 import { parseDefaultPrices, parseDefaultGarmentPrices } from "@/lib/shop-settings";
@@ -81,12 +83,31 @@ export default async function SettingsPage({
   // settings are per shop, and a customer must belong to this one.
   const shopId = await requireShopId();
 
-  const [shopSettings, session] = await Promise.all([
-    prisma.shopSettings.findUnique({ where: { shopId } }),
+  const [shopSettings, session, shop] = await Promise.all([
+    // Explicit select rather than the whole row: the logo is stored as
+    // bytes on this table, and a bare findUnique would drag the image
+    // into memory on every settings page load to render six text
+    // fields. `logoType` stands in for "is there one" — it is non-null
+    // exactly when the bytes are.
+    prisma.shopSettings.findUnique({
+      where: { shopId },
+      select: {
+        name: true,
+        phone: true,
+        address: true,
+        tagline: true,
+        defaultPrices: true,
+        defaultAdvancePercent: true,
+        logoType: true,
+      },
+    }),
     // Step 51 — only for the Profile view's admin-email readout, the
     // same cheap, side-effect-free cookie read every page already does
     // for its own auth guard (this page is already behind middleware.ts).
     getSession(),
+    // The slug is what the logo's public URL and the shop's own
+    // branded sign-in address are both built from.
+    prisma.shop.findUnique({ where: { id: shopId }, select: { slug: true } }),
   ]);
   const defaultPrices = parseDefaultPrices(shopSettings?.defaultPrices);
   const defaultGarmentPrices = parseDefaultGarmentPrices(shopSettings?.defaultPrices);
@@ -139,8 +160,8 @@ export default async function SettingsPage({
         {showForm && (
           <form action={updateShopSettings} className="mt-6 space-y-8">
             {showShopInfo ? (
-              <fieldset className="rounded-sm border border-rule border-t-4 border-t-indigo bg-card p-5 shadow-sm">
-                <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink">
+              <fieldset className="rounded-md border border-rule bg-card p-6 shadow-sm">
+                <legend className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite/55">
                   {en.settings.shopInformation}
                 </legend>
                 <div className="mt-3 space-y-4">
@@ -180,6 +201,18 @@ export default async function SettingsPage({
                   </Field>
                 </div>
 
+                {/* The logo sits OUTSIDE the settings <form> flow —
+                    it saves itself the moment a file is chosen, rather
+                    than waiting for Save. A file input inside a form
+                    that also carries six text fields would mean an
+                    image re-uploads every time a price is corrected. */}
+                {shop && (
+                  <div className="mt-5 border-t border-rule pt-5">
+                    <span className="mb-3 block text-sm font-medium text-graphite">Shop logo</span>
+                    <LogoUpload slug={shop.slug} hasLogo={Boolean(shopSettings?.logoType)} />
+                  </div>
+                )}
+
                 {/* Step 51 — Profile view requirement: the admin email
                     shown underneath Shop Information. Read-only display
                     only; no new auth/profile system, just the session
@@ -203,8 +236,8 @@ export default async function SettingsPage({
             )}
 
             {showOrderDefaults ? (
-              <fieldset className="rounded-sm border border-rule border-t-4 border-t-indigo bg-card p-5 shadow-sm">
-                <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink">
+              <fieldset className="rounded-md border border-rule bg-card p-6 shadow-sm">
+                <legend className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite/55">
                   {en.settings.orderDefaults}
                 </legend>
 
@@ -315,9 +348,18 @@ export default async function SettingsPage({
               </>
             )}
 
-            <Button type="submit" variant="primary" className="w-full">
-              {en.settings.save}
-            </Button>
+            {/* A left-aligned button of its natural width, not a
+                full-bleed bar. A button stretched across the whole
+                column reads as the page's conclusion rather than as one
+                action, and at this width it is a 700px click target for
+                a 40px job. */}
+            <div className="flex items-center gap-3 border-t border-rule pt-5">
+              <Button type="submit" variant="primary">
+                <Check className="h-4 w-4" aria-hidden="true" />
+                {en.settings.save}
+              </Button>
+              <span className="text-xs text-graphite/45">Your logo saves on its own.</span>
+            </div>
           </form>
         )}
 
@@ -350,8 +392,8 @@ export default async function SettingsPage({
 
         {showBackupLanguage && (
           <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${showForm ? "mt-4" : "mt-6"}`}>
-            <fieldset className="rounded-sm border border-dashed border-rule bg-paper p-5">
-              <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-graphite/70">
+            <fieldset className="rounded-md border border-dashed border-rule bg-paper p-6">
+              <legend className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite/55">
                 {en.settings.backup}
               </legend>
               <div className="mt-3">
@@ -370,8 +412,8 @@ export default async function SettingsPage({
             {/* Language — static, disabled, English-only; matches the
                 authoritative mockup's S6 exactly. No language-switching
                 functionality is implemented. */}
-            <fieldset className="rounded-sm border border-dashed border-rule bg-paper p-5">
-              <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-graphite/70">
+            <fieldset className="rounded-md border border-dashed border-rule bg-paper p-6">
+              <legend className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite/55">
                 {en.settings.language}
               </legend>
               <div className="mt-3 flex flex-wrap items-center gap-4">
@@ -385,8 +427,8 @@ export default async function SettingsPage({
         )}
 
         {showBackupLanguage && (
-          <fieldset className="mt-4 rounded-sm border border-dashed border-ink/35 bg-paper p-5">
-            <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink">
+          <fieldset className="mt-4 rounded-md border border-dashed border-ink/35 bg-paper p-6">
+            <legend className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink/80">
               {en.settings.resetLocalData}
             </legend>
             <div className="mt-3">

@@ -27,6 +27,15 @@ export interface SignInShop {
   name: string;
   /** Shown under the name when the shop has filled in its address. Never invented. */
   address: string | null;
+  /**
+   * The shop's own logo URL, or null when it has not uploaded one.
+   *
+   * Passed in rather than derived from a slug here: this component also
+   * renders the shared /login screen, which belongs to no shop, and a
+   * component that could construct a tenant-scoped URL for itself is a
+   * component that can construct the wrong one.
+   */
+  logoUrl?: string | null;
 }
 
 export function SignInScreen({
@@ -66,6 +75,18 @@ export function SignInScreen({
           {shop ? (
             <>
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">Signing in to</p>
+              {shop.logoUrl && (
+                // A white plate behind the mark, not the bare dark
+                // panel. Most shop logos are dark ink on white and
+                // would simply disappear here; a logo that already has
+                // transparency still sits correctly on it. Fixed box so
+                // a wide mark and a square one both land in the same
+                // place and the heading below never shifts.
+                <span className="mt-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-md bg-white/95 p-1.5 shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- served from a byte route, not a static asset */}
+                  <img src={shop.logoUrl} alt="" className="h-full w-full object-contain" />
+                </span>
+              )}
               <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
                 {shop.name}
               </h1>

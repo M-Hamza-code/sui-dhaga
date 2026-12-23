@@ -29,7 +29,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const shop = session?.shopId
     ? await prisma.shop.findUnique({
         where: { id: session.shopId },
-        select: { name: true, settings: { select: { name: true, address: true } } },
+        // `slug` builds the logo URL; `logoType` says whether there is
+        // one to build it for. Never the bytes themselves — they would
+        // be read on every single navigation to render a 28px mark.
+        select: { name: true, slug: true, settings: { select: { name: true, address: true, logoType: true } } },
       })
     : null;
 
@@ -38,6 +41,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       email={session?.email ?? null}
       shopName={shop?.settings?.name?.trim() || shop?.name || ""}
       shopTagline={shop?.settings?.address?.trim() || null}
+      shopLogoUrl={shop?.settings?.logoType && shop.slug ? `/api/shops/${shop.slug}/logo` : null}
     >
       <div id="main-content" tabIndex={-1}>
         {children}
