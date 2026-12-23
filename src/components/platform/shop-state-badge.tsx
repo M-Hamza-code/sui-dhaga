@@ -6,12 +6,12 @@
 // not red: it is a reversible administrative state, not a failure.
 export function ShopStateBadge({ isActive }: { isActive: boolean }) {
   const [tone, label] = isActive
-    ? ["border-success/40 bg-success/15 text-success", "Active"]
-    : ["border-amber/40 bg-amber/15 text-amber", "Suspended"];
+    ? ["border-console-success/40 bg-console-success/15 text-console-success", "Active"]
+    : ["border-console-amber/40 bg-console-amber/15 text-console-amber", "Suspended"];
 
   return (
     <span className={`inline-flex flex-none items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium ${tone}`}>
-      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-success" : "bg-amber"}`} />
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-console-success" : "bg-console-amber"}`} />
       {label}
     </span>
   );

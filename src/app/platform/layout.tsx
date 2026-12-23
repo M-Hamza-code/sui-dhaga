@@ -28,30 +28,30 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   ]);
 
   return (
-    <div className="min-h-screen bg-[#141C2B] text-white/90">
-      <header className="border-b border-white/10 bg-[#101725]">
+    <div className="min-h-screen bg-console-bg text-console-text">
+      <header className="border-b border-console-line bg-console-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
           <Link
             href="/platform"
-            className="group flex items-baseline gap-2.5 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="group flex items-baseline gap-2.5 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
           >
-            <span className="text-lg font-semibold tracking-tight text-white">Stitch Hub</span>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40 transition group-hover:text-white/60">
+            <span className="text-lg font-semibold tracking-tight text-console-text">Stitch Hub</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-console-faint transition group-hover:text-console-muted">
               Operator Console
             </span>
           </Link>
 
           <nav className="flex items-center gap-1">
-            <PlatformNavLink href="/platform">Shops</PlatformNavLink>
+            <PlatformNavLink href="/platform">Overview</PlatformNavLink>
             <PlatformNavLink href="/platform/shops/new">Add shop</PlatformNavLink>
           </nav>
 
           <div className="ml-auto flex items-center gap-4">
-            <span className="hidden text-xs tabular-nums text-white/45 sm:inline">
+            <span className="hidden text-xs tabular-nums text-console-faint sm:inline">
               {activeShopCount} active
-              {shopCount !== activeShopCount && <span className="text-white/30"> / {shopCount} total</span>}
+              {shopCount !== activeShopCount && <span className="text-console-faint"> / {shopCount} total</span>}
             </span>
-            <span className="hidden max-w-[22ch] truncate text-xs text-white/55 md:inline" title={session.email}>
+            <span className="hidden max-w-[22ch] truncate text-xs text-console-muted md:inline" title={session.email}>
               {session.email}
             </span>
             <PlatformSignOut />
@@ -76,7 +76,7 @@ function PlatformNavLink({ href, children }: { href: string; children: React.Rea
   return (
     <Link
       href={href}
-      className="rounded-sm px-3 py-1.5 text-sm text-white/65 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+      className="rounded-sm px-3 py-1.5 text-sm text-console-muted transition hover:bg-console-raised hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
     >
       {children}
     </Link>

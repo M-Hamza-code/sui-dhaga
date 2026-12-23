@@ -13,7 +13,7 @@ export function PlatformSignOut() {
     <form action={logout}>
       <button
         type="submit"
-        className="rounded-sm border border-white/15 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/35 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="rounded-sm border border-console-line px-3 py-1.5 text-xs font-medium text-console-muted transition hover:border-console-edge hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
       >
         Sign out
       </button>

@@ -1,159 +1,109 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { formatDate, formatMoney } from "@/lib/format";
-import { listShopSummaries, totalsFrom, type ShopSummary } from "@/lib/tenancy/platform-metrics";
-import { ShopStateBadge } from "@/components/platform/shop-state-badge";
+import { Plus } from "lucide-react";
+import { formatMoney } from "@/lib/format";
+import { listShopSummaries, totalsFrom } from "@/lib/tenancy/platform-metrics";
+import { DEFAULT_RANGE, RANGE_DAYS, isRangeKey, loadPlatformTrends } from "@/lib/tenancy/platform-analytics";
+import { ActivityChart } from "@/components/platform/activity-chart";
+import { KpiCard } from "@/components/platform/kpi-card";
+import { RangeTabs } from "@/components/platform/range-tabs";
+import { ShopsTable } from "@/components/platform/shops-table";
 
-export const metadata: Metadata = { title: "Shops · Stitch Hub" };
+export const metadata: Metadata = { title: "Overview · Stitch Hub" };
 
-// The console's home: every shop on the platform, with the four figures
-// that actually answer an operator's questions — is this shop live, how
-// much work is in it, how much money is outstanding, and when did they
-// last take an order.
+// The console's home.
 //
-// Deliberately NOT a dense admin table. An operator reads this to make a
-// judgement about a business, not to scan a spreadsheet; each shop gets
-// a card with room for its name and a readable set of numbers. Tables
-// win at fifty columns, cards win at five.
-export default async function PlatformShopsPage() {
-  const shops = await listShopSummaries();
+// It answers four questions in the order an operator actually asks
+// them: is the platform growing, what does that look like over time,
+// which shops make it up, and is any one of them in trouble.
+//
+// The first version showed four live totals and a grid of cards. Both
+// were true and neither was useful. A total with nothing beside it says
+// nothing about direction — "1 order" is either a launch or a collapse,
+// and the number alone cannot tell you which. And cards cannot be
+// scanned: each repeats its own labels, so the eye has no column to run
+// down and compare. Every figure here is now measured over a window
+// with the previous window next to it, and the shops are a table.
+export default async function PlatformOverviewPage({
+  searchParams,
+}: {
+  searchParams: { range?: string };
+}) {
+  const range = isRangeKey(searchParams?.range) ? searchParams.range : DEFAULT_RANGE;
+
+  const [shops, trends] = await Promise.all([listShopSummaries(), loadPlatformTrends(range)]);
   const totals = totalsFrom(shops);
+  const rangeLabel = `${RANGE_DAYS[range]} days`;
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Shops</h1>
-          <p className="mt-1 text-sm text-white/50">
-            Every business on Stitch Hub. Figures are live, not cached.
+          <h1 className="text-xl font-semibold tracking-tight text-console-text">Overview</h1>
+          <p className="mt-1 text-sm text-console-faint">
+            {totals.activeShops} active {totals.activeShops === 1 ? "shop" : "shops"} · last {rangeLabel}
           </p>
         </div>
-        <Link
-          href="/platform/shops/new"
-          className="rounded-sm bg-white px-4 py-2 text-sm font-medium text-[#141C2B] transition hover:bg-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141C2B]"
-        >
-          Add a shop
-        </Link>
-      </div>
 
-      <div className="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-white/10 bg-white/10 sm:grid-cols-4">
-        <Figure label="Shops" value={`${totals.activeShops}`} note={totals.shops !== totals.activeShops ? `${totals.shops - totals.activeShops} suspended` : "all active"} />
-        <Figure label="Customers" value={totals.customers.toLocaleString()} />
-        <Figure label="Orders" value={totals.orders.toLocaleString()} />
-        <Figure label="Outstanding" value={formatMoney(totals.outstanding)} tone={totals.outstanding > 0 ? "attention" : "muted"} />
-      </div>
-
-      {shops.length === 0 ? (
-        <EmptyConsole />
-      ) : (
-        // One shop gets the full width: a lone half-width card with an
-        // empty column beside it reads as a page that failed to load
-        // the rest, which is exactly the wrong first impression for a
-        // console whose whole job is to say what is there.
-        <ul className={`mt-7 grid gap-4 ${shops.length > 1 ? "lg:grid-cols-2" : ""}`}>
-          {shops.map((shop) => (
-            <li key={shop.id}>
-              <ShopCard shop={shop} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function Figure({
-  label,
-  value,
-  note,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  tone?: "default" | "attention" | "muted";
-}) {
-  const valueClass = tone === "attention" ? "text-amber" : tone === "muted" ? "text-white/35" : "text-white";
-  return (
-    <div className="bg-[#101725] px-5 py-4">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">{label}</p>
-      <p className={`mt-1.5 text-2xl font-semibold tabular-nums tracking-tight ${valueClass}`}>{value}</p>
-      {note && <p className="mt-0.5 text-[11px] text-white/35">{note}</p>}
-    </div>
-  );
-}
-
-function ShopCard({ shop }: { shop: ShopSummary }) {
-  return (
-    <Link
-      href={`/platform/shops/${shop.id}`}
-      className="block h-full rounded-sm border border-white/10 bg-[#101725] p-5 transition hover:border-white/25 hover:bg-[#131B2C] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold tracking-tight text-white">{shop.name}</h2>
-          <p className="mt-0.5 truncate font-mono text-[11px] text-white/35">
-            {shop.slug} · {shop.codePrefix}-000001
-          </p>
+        <div className="flex items-center gap-2.5">
+          <RangeTabs active={range} />
+          <Link
+            href="/platform/shops/new"
+            className="inline-flex items-center gap-1.5 rounded-md bg-console-accent px-3.5 py-2 text-xs font-semibold text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent focus-visible:ring-offset-2 focus-visible:ring-offset-console-bg"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            New shop
+          </Link>
         </div>
-        <ShopStateBadge isActive={shop.isActive} />
       </div>
 
-      <dl className="mt-5 grid grid-cols-3 gap-3">
-        <CardFigure label="Customers" value={shop.customerCount.toLocaleString()} />
-        <CardFigure label="Open orders" value={shop.openOrderCount.toLocaleString()} dim={shop.openOrderCount === 0} />
-        <CardFigure
-          label="Outstanding"
-          value={formatMoney(shop.outstanding)}
-          tone={shop.outstanding > 0 ? "attention" : undefined}
-          dim={shop.outstanding === 0}
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Orders" value={trends.orders.current.toLocaleString()} delta={trends.orders} rangeLabel={rangeLabel} />
+        <KpiCard label="Order value" value={formatMoney(trends.revenue.current)} delta={trends.revenue} rangeLabel={rangeLabel} />
+        <KpiCard label="New customers" value={trends.customers.current.toLocaleString()} delta={trends.customers} rangeLabel={rangeLabel} />
+        {/* Counts shops that TOOK AN ORDER in the window — which is not
+            the same as shops that are not suspended, and showing both
+            as "active" made the header and this card contradict each
+            other. A suspended shop that traded earlier in the window
+            still counts here, correctly: it did the business. */}
+        <KpiCard
+          label="Shops with orders"
+          value={`${trends.activeShops.current} of ${totals.shops}`}
+          delta={trends.activeShops}
+          rangeLabel={rangeLabel}
         />
-      </dl>
+      </div>
 
-      <p className="mt-5 border-t border-white/10 pt-3 text-[11px] text-white/40">
-        {shop.lastOrderAt ? (
-          <>Last order {formatDate(shop.lastOrderAt)}</>
-        ) : (
-          // The most useful single fact about a new shop: whether anyone
-          // has actually started using it.
-          <span className="text-amber/80">No orders yet · added {formatDate(shop.createdAt)}</span>
-        )}
-      </p>
-    </Link>
-  );
-}
+      <div className="mt-5">
+        <ActivityChart series={trends.series} currency="Rs." />
+      </div>
 
-function CardFigure({
-  label,
-  value,
-  tone,
-  dim = false,
-}: {
-  label: string;
-  value: string;
-  tone?: "attention";
-  dim?: boolean;
-}) {
-  const valueClass = tone === "attention" ? "text-amber" : dim ? "text-white/30" : "text-white/90";
-  return (
-    <div className="min-w-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/35">{label}</dt>
-      <dd className={`mt-1 truncate text-lg font-semibold tabular-nums ${valueClass}`}>{value}</dd>
-    </div>
+      {/* Outstanding is platform-wide and current, never windowed: money
+          owed does not belong to a date range, it is simply owed. */}
+      {totals.outstanding > 0 && (
+        <p className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-console-line bg-console-surface px-5 py-3.5 text-sm text-console-muted">
+          <span className="font-medium tabular-nums text-console-amber">{formatMoney(totals.outstanding)}</span>
+          outstanding across every shop, on {totals.orders.toLocaleString()} orders to date.
+        </p>
+      )}
+
+      <div className="mt-5">{shops.length === 0 ? <EmptyConsole /> : <ShopsTable shops={shops} />}</div>
+    </>
   );
 }
 
 function EmptyConsole() {
   return (
-    <div className="mt-7 rounded-sm border border-dashed border-white/15 bg-[#101725] px-6 py-16 text-center">
-      <h2 className="text-base font-semibold text-white">No shops yet</h2>
-      <p className="mx-auto mt-2 max-w-sm text-sm text-white/45">
+    <div className="rounded-lg border border-dashed border-console-line bg-console-surface px-6 py-16 text-center">
+      <h2 className="text-sm font-medium text-console-text">No shops yet</h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm text-console-faint">
         A shop is a tailoring business with its own customers, orders and staff. Nothing is shared between them.
       </p>
       <Link
         href="/platform/shops/new"
-        className="mt-6 inline-block rounded-sm bg-white px-4 py-2 text-sm font-medium text-[#141C2B] transition hover:bg-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="mt-6 inline-flex items-center gap-1.5 rounded-md bg-console-accent px-4 py-2 text-xs font-semibold text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
       >
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         Add the first shop
       </Link>
     </div>

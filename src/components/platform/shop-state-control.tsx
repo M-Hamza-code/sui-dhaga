@@ -30,8 +30,8 @@ export function ShopStateControl({ shopId, shopName, isActive }: { shopId: strin
       disabled={pending}
       className={
         isActive
-          ? "rounded-sm border border-amber/40 px-4 py-2 text-sm font-medium text-amber transition hover:bg-amber/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber disabled:cursor-not-allowed disabled:opacity-50"
-          : "rounded-sm border border-success/50 px-4 py-2 text-sm font-medium text-success transition hover:bg-success/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-success disabled:cursor-not-allowed disabled:opacity-50"
+          ? "rounded-sm border border-console-amber/40 px-4 py-2 text-sm font-medium text-console-amber transition hover:bg-console-amber/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-amber disabled:cursor-not-allowed disabled:opacity-50"
+          : "rounded-sm border border-console-success/50 px-4 py-2 text-sm font-medium text-console-success transition hover:bg-console-success/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-success disabled:cursor-not-allowed disabled:opacity-50"
       }
     >
       {pending ? "Saving…" : isActive ? "Suspend shop" : "Restore shop"}

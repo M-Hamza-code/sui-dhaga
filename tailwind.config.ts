@@ -68,6 +68,41 @@ const config: Config = {
         success: {
           DEFAULT: "#3F7A56",
         },
+
+        // ── Stitch Hub operator console ───────────────────────────────
+        // The console is a different product surface from the shop app:
+        // an operator looking at every business on the platform, not a
+        // tailor taking a measurement. It runs on a near-black canvas
+        // because that is what a dense, data-first control surface reads
+        // best on — and because nobody should ever mistake the screen
+        // that can suspend a business for the one that takes an order.
+        //
+        // The shop app's own tokens are unusable here: #1F3A63 indigo on
+        // a dark canvas is nearly invisible, and #7B241C ink reads as an
+        // error. These are the SAME HUES lifted into legibility against
+        // black, not a second unrelated palette.
+        console: {
+          // Page canvas, then two raised surfaces: panels, and controls
+          // sitting on panels.
+          bg: "#0A0A0B",
+          surface: "#121214",
+          raised: "#18181B",
+          // Hairlines. `line` is the resting divider, `edge` the hover
+          // and focus state.
+          line: "#26262A",
+          edge: "#3A3A41",
+          // Type: primary, secondary, and the faintest label tier.
+          text: "#FAFAFA",
+          muted: "#A1A1AA",
+          faint: "#71717A",
+          // Interactive accent — the shop app's indigo, lifted until it
+          // passes contrast on #0A0A0B.
+          accent: "#6E93D6",
+          "accent-dim": "#2A3A57",
+        },
+        // Attention and positive, lifted the same way for the console.
+        "console-amber": "#E3A446",
+        "console-success": "#56B084",
       },
       fontFamily: {
         // English UI — IBM Plex Sans replaces the old (never actually

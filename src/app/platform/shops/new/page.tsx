@@ -16,13 +16,13 @@ export default async function NewShopPage() {
     <>
       <Link
         href="/platform"
-        className="inline-block rounded-sm text-sm text-white/50 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="inline-block rounded-sm text-sm text-console-muted transition hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
       >
-        ← Shops
+        ← Overview
       </Link>
 
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-white">Add a shop</h1>
-      <p className="mt-1 max-w-prose text-sm text-white/50">
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-console-text">Add a shop</h1>
+      <p className="mt-1 max-w-prose text-sm text-console-muted">
         Creates the business, its first admin account, and its own copy of the pocket, patti and pancha catalogue. The
         shop can take its first order immediately. Nothing is shared with any other shop.
       </p>

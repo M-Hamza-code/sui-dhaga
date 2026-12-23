@@ -44,7 +44,7 @@ export function NewShopForm() {
   return (
     <form action={onSubmit} className="mt-7 max-w-3xl space-y-5">
       {error && (
-        <p role="alert" className="rounded-sm border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-amber">
+        <p role="alert" className="rounded-sm border border-console-amber/40 bg-console-amber/10 px-4 py-3 text-sm text-console-amber">
           {error}
         </p>
       )}
@@ -119,11 +119,11 @@ export function NewShopForm() {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-sm bg-white px-5 py-2.5 text-sm font-medium text-[#141C2B] transition hover:bg-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-sm bg-console-accent px-5 py-2.5 text-sm font-medium text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? "Creating shop…" : "Create shop"}
         </button>
-        <Link href="/platform" className="rounded-sm px-3 py-2 text-sm text-white/55 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+        <Link href="/platform" className="rounded-sm px-3 py-2 text-sm text-console-muted transition hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent">
           Cancel
         </Link>
       </div>
@@ -132,13 +132,13 @@ export function NewShopForm() {
 }
 
 const INPUT =
-  "mt-1.5 w-full rounded-sm border border-white/15 bg-[#0C121E] px-3 py-2 text-sm text-white placeholder:text-white/25 focus:border-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40";
+  "mt-1.5 w-full rounded-sm border border-console-line bg-console-bg px-3 py-2 text-sm text-white placeholder:text-console-faint focus:border-console-edge focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent";
 
 function Panel({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-sm border border-white/10 bg-[#101725] p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-white/80">{title}</h2>
-      <p className="mt-1 max-w-prose text-xs text-white/40">{hint}</p>
+    <section className="rounded-sm border border-console-line bg-console-surface p-5">
+      <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-console-text">{title}</h2>
+      <p className="mt-1 max-w-prose text-xs text-console-faint">{hint}</p>
       <div className="mt-5 space-y-5">{children}</div>
     </section>
   );
@@ -147,9 +147,9 @@ function Panel({ title, hint, children }: { title: string; hint: string; childre
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-xs font-medium text-white/70">{label}</span>
+      <span className="text-xs font-medium text-console-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1.5 block text-[11px] text-white/35">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-[11px] text-console-faint">{hint}</span>}
     </label>
   );
 }
