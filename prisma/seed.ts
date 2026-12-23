@@ -1,4 +1,5 @@
-import { PrismaClient, DesignOptionCategory, UserRole } from "@prisma/client";
+import { PrismaClient, UserRole } from "@prisma/client";
+import { seedDesignOptionsForShop } from "../src/lib/tenancy/shop-provisioning";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -96,95 +97,14 @@ async function main() {
     console.log("· Platform admin skipped (SEED_PLATFORM_ADMIN_EMAIL / SEED_PLATFORM_ADMIN_PASSWORD not set)");
   }
 
-  // ── 2. DesignOption rows (Pocket / Patti) ──────────────────────────────
-  // Codes are the stable key (order-options.ts's DESIGN_OPTION_IMAGES maps
-  // each one to its design photo) — never rename an existing code, only
-  // add new ones, so a historical order's pocketOption/pattiOption FK
-  // never dangles.
-  const pocketOptions = [
-    { code: "POCKET_A", label: "Pocket A", sortOrder: 1 },
-    { code: "POCKET_B", label: "Pocket B", sortOrder: 2 },
-    { code: "POCKET_C", label: "Pocket C", sortOrder: 3 },
-    { code: "POCKET_D", label: "Pocket D", sortOrder: 4 },
-    { code: "POCKET_E", label: "Side Pocket", sortOrder: 5 },
-  ];
+  // ── 2. DesignOption rows (Pocket / Patti / Pancha) ────────────────────
+  // The catalogue itself now lives in lib/tenancy/shop-provisioning.ts,
+  // shared with the Stitch Hub console's createShop action — a shop
+  // provisioned from the console must start with exactly what a seeded
+  // shop starts with, and two copies of this list would drift apart.
+  const seededOptions = await prisma.$transaction((tx) => seedDesignOptionsForShop(tx, shop.id));
 
-  const pattiOptions = [
-    { code: "PATTI_A", label: "Chourous Patti", sortOrder: 1 },
-    { code: "PATTI_B", label: "Nok Daar Patti", sortOrder: 2 },
-    { code: "PATTI_C", label: "Fold Patti", sortOrder: 3 },
-  ];
-
-  // Pancha Style — a STYLE choice for the shalwar cuff, distinct from the
-  // pre-existing numeric Measurement.pancha/MeasurementSnapshot.pancha
-  // (cuff width). No photos yet (real images to be provided later) — see
-  // order-options.ts's DESIGN_OPTION_IMAGES, which deliberately has no
-  // PANCHA_* entries yet; StyleTile/WorkOrderStyleBox already render a
-  // tile with just its label when imageSrc is undefined.
-  const panchaOptions = [
-    { code: "PANCHA_A", label: "Sada Pancha", sortOrder: 1 },
-    { code: "PANCHA_B", label: "Jaali Pancha", sortOrder: 2 },
-    { code: "PANCHA_C", label: "Kanta Pancha", sortOrder: 3 },
-    { code: "PANCHA_D", label: "Doora Pancha", sortOrder: 4 },
-  ];
-
-  for (const option of pocketOptions) {
-    await prisma.designOption.upsert({
-      where: {
-        shopId_category_code: {
-          shopId: shop.id,
-          category: DesignOptionCategory.POCKET,
-          code: option.code,
-        },
-      },
-      update: { label: option.label, sortOrder: option.sortOrder },
-      create: {
-        shopId: shop.id,
-        category: DesignOptionCategory.POCKET,
-        ...option,
-      },
-    });
-  }
-
-  for (const option of pattiOptions) {
-    await prisma.designOption.upsert({
-      where: {
-        shopId_category_code: {
-          shopId: shop.id,
-          category: DesignOptionCategory.PATTI,
-          code: option.code,
-        },
-      },
-      update: { label: option.label, sortOrder: option.sortOrder },
-      create: {
-        shopId: shop.id,
-        category: DesignOptionCategory.PATTI,
-        ...option,
-      },
-    });
-  }
-
-  for (const option of panchaOptions) {
-    await prisma.designOption.upsert({
-      where: {
-        shopId_category_code: {
-          shopId: shop.id,
-          category: DesignOptionCategory.PANCHA,
-          code: option.code,
-        },
-      },
-      update: { label: option.label, sortOrder: option.sortOrder },
-      create: {
-        shopId: shop.id,
-        category: DesignOptionCategory.PANCHA,
-        ...option,
-      },
-    });
-  }
-
-  console.log(
-    `✔ Seeded ${pocketOptions.length} Pocket options, ${pattiOptions.length} Patti Style options, and ${panchaOptions.length} Pancha Style options.`
-  );
+  console.log(`✔ Seeded ${seededOptions} design options for ${shop.slug}.`);
 }
 
 main()

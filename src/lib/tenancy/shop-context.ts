@@ -10,41 +10,37 @@
 //   1. A missing tenant is an ERROR, never "all tenants". The dangerous
 //      bug in a shared-database design is `where: { shopId: undefined }`,
 //      which Prisma silently treats as "no filter" and which therefore
-//      returns every shop's rows. requireShopId() throws instead.
+//      returns every shop's rows. requireShopId() never returns in that
+//      case — it redirects.
 //
 //   2. A PLATFORM_ADMIN (shopId null) is not a wildcard. It has no shop,
 //      so it cannot run tenant queries at all; it must pick a shop
 //      explicitly through the platform panel. That is what makes the
 //      null case safe rather than a backdoor.
 
+import { redirect } from "next/navigation";
 import { getSession, requireSession } from "@/lib/auth";
 
 /**
- * Thrown when tenant-scoped work is attempted without a tenant. Caught
- * at Route Handler boundaries and turned into a 403; left to surface in
- * Server Components, where it is a programming error, not a user state.
- */
-export class MissingShopScopeError extends Error {
-  constructor(message = "No shop is in scope for this request.") {
-    super(message);
-    this.name = "MissingShopScopeError";
-  }
-}
-
-/**
- * The current session's shop, or throws.
+ * The current session's shop, or a redirect away from this page.
  *
  * Use this at the top of every Server Action and tenant query path.
  * Redirects to /login when there is no session at all (same contract as
- * requireSession), and throws MissingShopScopeError when the session is
- * a platform admin, which belongs to no shop.
+ * requireSession), and to the Stitch Hub console when the session is a
+ * platform admin, which belongs to no shop.
+ *
+ * Middleware already redirects platform admins away from shop routes,
+ * so in practice this only catches a Server Action invoked outside any
+ * page load. It redirects rather than throwing for the same reason
+ * middleware does: a platform admin here has navigated somewhere that
+ * cannot apply to them, which is a wrong turn, not a crash. What it
+ * never does is return — there is no path from here to an unscoped
+ * query.
  */
 export async function requireShopId(): Promise<string> {
   const session = await requireSession();
   if (!session.shopId) {
-    throw new MissingShopScopeError(
-      "This session belongs to no shop (platform admin). Select a shop before running shop-scoped work.",
-    );
+    redirect("/platform");
   }
   return session.shopId;
 }

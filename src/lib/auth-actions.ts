@@ -139,7 +139,11 @@ export async function login(formData: FormData): Promise<void> {
   // unchanged and still fully reachable (nav link, "/" shortcut, Escape,
   // Ctrl+N with no customer context, the Quick Actions "Search Customer"
   // link) — only where a fresh login itself lands changed.
-  redirect("/overview");
+  //
+  // Multi-tenancy — a platform admin belongs to no shop, so every screen
+  // under /overview would refuse them for want of a tenant. They land in
+  // the Stitch Hub console instead.
+  redirect(user.shopId === null ? "/platform" : "/overview");
 }
 
 export async function logout(): Promise<void> {
