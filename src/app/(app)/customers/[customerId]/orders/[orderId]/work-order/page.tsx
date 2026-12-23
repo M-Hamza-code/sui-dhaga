@@ -74,6 +74,7 @@ export default async function WorkOrderPage({
       <WorkOrderSlips
         slips={slips}
         deliveryDateText={order.deliveryDate ? formatWorkOrderDate(order.deliveryDate) : "—"}
+        customerName={order.customer.name}
       />
     </PrintPreviewShell>
   );

@@ -65,7 +65,7 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
     return <main className="min-h-screen bg-paper" />;
   }
 
-  const { order, pattiOption, panchaOption } = detail;
+  const { order, customer, pattiOption, panchaOption } = detail;
   const orderHref = `/customers/${customerId}/orders/${orderId}`;
 
   // Patti/Pancha are order-level only (no per-suit override) — read from
@@ -102,6 +102,11 @@ export function WorkOrderView({ customerId, orderId }: { customerId: string; ord
       <WorkOrderSlips
         slips={slips}
         deliveryDateText={order.deliveryDate ? formatWorkOrderDate(new Date(order.deliveryDate)) : "—"}
+        // Null when the customer row has not reached this device — the
+        // slip then prints without the name rather than with a blank
+        // one. Not a guess, and not an error either: the order itself is
+        // still fully printable.
+        customerName={customer?.name ?? null}
       />
     </OfflinePrintShell>
   );

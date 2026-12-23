@@ -47,9 +47,24 @@ export interface WorkOrderSlipData {
 export function WorkOrderSlips({
   slips,
   deliveryDateText,
+  customerName = null,
 }: {
   slips: WorkOrderSlipData[];
   deliveryDateText: string;
+  /**
+   * The customer's name, printed on every slip.
+   *
+   * Order-level, not per-suit — like deliveryDateText, and for the same
+   * reason: every slip in a bundle belongs to one order, so passing it
+   * once is the shape that cannot disagree with itself.
+   *
+   * Null renders nothing at all rather than an empty labelled row. The
+   * offline path reaches that case honestly: a locally-created order
+   * whose customer row has not been mirrored to this device yet has no
+   * name to print, and a blank "گاہک —" line on a karigar's slip is
+   * worse than no line.
+   */
+  customerName?: string | null;
 }) {
   return (
     // Every slip but the last ends its printed page, so the driver's
@@ -79,6 +94,7 @@ export function WorkOrderSlips({
             displayPosition={index + 1}
             totalSuits={slips.length}
             deliveryDateText={deliveryDateText}
+            customerName={customerName}
           />
         </div>
       ))}
@@ -91,12 +107,14 @@ function WorkOrderSlip({
   displayPosition,
   totalSuits,
   deliveryDateText,
+  customerName,
 }: {
   slip: WorkOrderSlipData;
   /** 1-based position within the PRINTED (ordered-only) suits, for the "Suit X of Y" label — never the suit's structural position, which may skip numbers. */
   displayPosition: number;
   totalSuits: number;
   deliveryDateText: string;
+  customerName: string | null;
 }) {
   return (
     <div dir="rtl" className="flex flex-col p-4 print:p-3">
@@ -111,6 +129,28 @@ function WorkOrderSlip({
         </div>
         <div className="font-nastaliq text-lg leading-relaxed text-graphite print:text-black">{en.app.nameUrdu}</div>
       </div>
+
+      {/* Customer name, directly under the order number.
+
+          The order number finds the bundle in the pile; the name is what
+          settles it once it's in hand — and it is the only thing on this
+          slip a person can check against the customer standing at the
+          counter. It sits in the identification block at the top for
+          that reason, not down by the delivery date.
+
+          Sized well below the order number on purpose: the number is
+          what the karigar scans a pile for, and two large figures at the
+          top of a 68mm slip would compete rather than rank. */}
+      {customerName && (
+        // dir="ltr" on the row itself, not just the name: the label and
+        // the name read as one phrase ("Customer: Ahmed Raza"), and an
+        // RTL row would put the colon on the wrong side of it. Everything
+        // else on this slip stays RTL/Urdu as it was.
+        <div dir="ltr" className="border-b border-graphite pb-1.5 pt-1.5 print:border-black">
+          <span className="text-xs uppercase tracking-wide text-graphite print:text-black">Customer: </span>
+          <span className="break-words text-lg font-semibold leading-tight text-graphite print:text-black">{customerName}</span>
+        </div>
+      )}
 
       <div className="mt-3">
         <MeasurementSnapshotPrintGrid
