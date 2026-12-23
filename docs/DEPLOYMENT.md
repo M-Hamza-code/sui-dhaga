@@ -4,7 +4,10 @@ Stitch Hub is the platform. Sui Dhaga is one shop on it — the first,
 and currently the only one with real records. One server, one database,
 every shop inside it.
 
-One-time server setup, then every push to `main` deploys itself.
+One-time server setup, then deploy whenever you decide to — from the
+Actions tab, or by running one script on the server. Deploys are never
+triggered by a push: pushing code and migrating a live database should
+not be the same keystroke.
 
 | File | Runs where | Does what |
 | --- | --- | --- |
@@ -202,8 +205,8 @@ cat ~/.ssh/deploy_key     # this is what goes in VPS_SSH_KEY
 
 ## 3. From then on
 
-Push to `main` and it deploys. Watch it in the repo's Actions tab, or
-redeploy the current `main` from there with "Run workflow".
+Deploys are manual. Actions tab → **Manual deploy** → "Run workflow", type
+`deploy` in the confirm box. Or just run the script on the server.
 
 ```bash
 pm2 logs stitchhub        # live logs

@@ -1,4 +1,15 @@
-# Auto-deploy to the Hostinger VPS on every push to main.
+# Deploy to the Hostinger VPS — manually, never automatically.
+#
+# WHY IT IS NOT TRIGGERED BY PUSH
+#
+# Deploying runs a migration against a database holding a real shop's
+# records. Tying that to `git push` means the moment of deciding the
+# code is ready and the moment of touching live data become the same
+# keystroke, and there is no point in between to take a breath, check
+# the backup, or notice you pushed the wrong branch. Pressing a button
+# in the Actions tab separates them. Nothing else about the deploy
+# changes — this workflow and `./scripts/deploy.sh` on the server do
+# exactly the same work.
 #
 # WHY IT BUILDS ON THE VPS RATHER THAN IN CI
 #
@@ -21,18 +32,20 @@
 #   VPS_SSH_KEY      that user's PRIVATE key, whole file including the
 #                    BEGIN/END lines
 #   VPS_APP_DIR      absolute path to the checkout on the server,
-#                    e.g. /home/deploy/sui-dhaga
+#                    e.g. /home/deploy/stitchhub
 #
 # The server's .env is NEVER in this repo and never passed through
 # Actions. It lives only on the VPS. See docs/DEPLOYMENT.md.
-name: Deploy
+name: Manual deploy
 
 on:
-  push:
-    branches: [main]
-  # Lets you redeploy the current main from the Actions tab without
-  # having to push an empty commit.
+  # Manual only. Actions tab → Manual deploy → "Run workflow".
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm (this migrates the live database)'
+        required: true
+        default: ""
 
 # One deploy at a time. Two overlapping runs would race on `prisma
 # migrate deploy` against the same database, which is the single worst
@@ -45,6 +58,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # Guards against the one-click mistake: opening the Actions tab
+      # for something else and hitting "Run workflow" out of habit.
+      - name: Check the confirmation
+        if: inputs.confirm != 'deploy'
+        run: |
+          echo "::error::Type 'deploy' in the confirm box to run this."
+          exit 1
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
         with:
