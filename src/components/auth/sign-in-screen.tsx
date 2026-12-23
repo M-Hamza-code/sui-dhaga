@@ -57,7 +57,7 @@ export function SignInScreen({
 
         <div className="flex items-baseline gap-2.5">
           <span className="text-base font-semibold tracking-tight text-white">Stitch Hub</span>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/35">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/35">
             Tailoring, managed
           </span>
         </div>
@@ -65,7 +65,7 @@ export function SignInScreen({
         <div className="py-10 lg:py-0">
           {shop ? (
             <>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40">Signing in to</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">Signing in to</p>
               <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
                 {shop.name}
               </h1>

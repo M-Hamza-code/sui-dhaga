@@ -19,6 +19,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { en } from "@/lib/locale";
+import { Button } from "@/components/ui/button";
 
 export default function Error({
   error,
@@ -46,19 +47,12 @@ export default function Error({
           <p className="mt-2 text-sm text-graphite/60">{en.errorPage.dataSafe}</p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={reset}
-              className="rounded-sm bg-indigo px-5 py-2.5 text-sm text-white transition hover:bg-indigo-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2"
-            >
+            <Button variant="primary" onClick={reset}>
               {en.errorPage.tryAgain}
-            </button>
-            <Link
-              href="/overview"
-              className="rounded-sm border border-rule px-5 py-2.5 text-sm text-graphite transition hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2"
-            >
+            </Button>
+            <Button href="/overview" variant="secondary">
               {en.errorPage.goToDashboard}
-            </Link>
+            </Button>
           </div>
 
           {error.digest && (

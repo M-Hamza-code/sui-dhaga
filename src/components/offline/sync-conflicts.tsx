@@ -137,7 +137,7 @@ export function SyncConflicts() {
       <p className="mt-2 text-sm text-graphite">{en.syncConflicts.intro}</p>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-sm border border-red-300 bg-card px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="mt-3 rounded-sm border border-ink/35 bg-card px-3 py-2 text-sm text-ink">
           {error}
         </p>
       )}

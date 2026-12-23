@@ -27,6 +27,7 @@ import { getOfflineDb, isOfflineDbAvailable } from "@/lib/offline/db";
 import { readCustomerSyncBadge, type SyncState } from "@/lib/offline/sync-status";
 import { DeleteCustomerButton } from "@/components/customers/delete-customer-button";
 import { en } from "@/lib/locale";
+import { Button } from "@/components/ui/button";
 
 // Phase 7 (Part C/F), wording refreshed in Phase 10 (§4/§7) — plain-
 // English label + explanatory line for each of the 4 states
@@ -153,7 +154,7 @@ export function CustomerIdentityCard({
                 unchanged. */}
             {badge && badge !== "synced" && badge !== "syncing" && (
               <div className="mt-1">
-                <p className={`text-xs font-medium ${badge === "pending" ? "text-amber" : "text-red-700"}`}>{CUSTOMER_BADGE_TEXT[badge]}</p>
+                <p className={`text-xs font-medium ${badge === "pending" ? "text-amber" : "text-ink"}`}>{CUSTOMER_BADGE_TEXT[badge]}</p>
                 <p className="mt-0.5 text-xs text-graphite/60">{CUSTOMER_BADGE_DETAIL[badge]}</p>
               </div>
             )}
@@ -161,12 +162,9 @@ export function CustomerIdentityCard({
         </div>
 
         {!isDeleted && isSynced && (
-          <Link
-            href={`/customers/${customerId}/orders/new`}
-            className="rounded-sm bg-indigo px-6 py-3 text-base text-white transition hover:bg-indigo-hover"
-          >
+          <Button href={`/customers/${customerId}/orders/new`} variant="primary">
             {en.profile.newOrder}
-          </Link>
+          </Button>
         )}
       </div>
 

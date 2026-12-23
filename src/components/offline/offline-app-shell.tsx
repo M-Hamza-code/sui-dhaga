@@ -70,7 +70,7 @@ export function OfflineAppShell({ pathname, children }: { pathname: string; chil
           >
             {en.app.nameUrdu}
           </span>
-          <span className="hidden whitespace-nowrap text-[10px] uppercase tracking-widest text-white/45 lg:inline">
+          <span className="hidden whitespace-nowrap text-[11px] uppercase tracking-widest text-white/45 lg:inline">
             {en.app.tagline}
           </span>
         </ShellLink>

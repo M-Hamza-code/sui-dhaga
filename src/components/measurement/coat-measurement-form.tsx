@@ -21,6 +21,7 @@ import {
 import { COAT_FIELDS, WAISTCOAT_FIELDS, ALL_COAT_FIELD_KEYS } from "@/lib/coat-measurement-fields";
 import { CoatDecimalField } from "@/components/measurement/coat-decimal-field";
 import { en } from "@/lib/locale";
+import { Button } from "@/components/ui/button";
 
 function initialDisplayValues(measurement: CoatMeasurement | null): Record<string, string> {
   const values: Record<string, string> = {};
@@ -236,13 +237,9 @@ export function CoatMeasurementForm({
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="mt-5 w-full rounded-sm bg-indigo px-4 py-2.5 text-white transition hover:bg-indigo-hover focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-60"
-        >
+        <Button type="submit" variant="primary" disabled={submitting} className="mt-5 w-full">
           {submitting ? en.orderForm.saving : en.measurementForm.save}
-        </button>
+        </Button>
       </form>
     </>
   );
@@ -278,7 +275,7 @@ function CoatFieldGroup({
             <span dir="rtl" className="font-naskh min-w-[64px] text-lg leading-tight text-graphite">
               {field.ur}
             </span>
-            <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">{field.label}</span>
+            <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">{field.label}</span>
             <span className="flex-1" />
             <CoatDecimalField
               fieldKey={field.key}

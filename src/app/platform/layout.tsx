@@ -36,7 +36,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
             className="group flex items-baseline gap-2.5 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
           >
             <span className="text-lg font-semibold tracking-tight text-console-text">Stitch Hub</span>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-console-faint transition group-hover:text-console-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-console-faint transition group-hover:text-console-muted">
               Operator Console
             </span>
           </Link>

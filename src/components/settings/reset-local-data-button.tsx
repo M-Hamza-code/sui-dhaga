@@ -123,7 +123,7 @@ export function ResetLocalDataButton() {
         type="button"
         onClick={handleReset}
         disabled={working}
-        className="rounded-sm border border-red-300 px-4 py-2 text-sm text-red-700 transition hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1 disabled:opacity-60"
+        className="rounded-sm border border-ink/35 px-4 py-2 text-sm text-ink transition hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:opacity-60"
       >
         {working ? en.settings.resetLocalDataWorking : en.settings.resetLocalDataButton}
       </button>

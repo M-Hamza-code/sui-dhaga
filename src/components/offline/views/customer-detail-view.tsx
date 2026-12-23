@@ -194,7 +194,7 @@ function Row({ ur, label, value }: { ur: string; label: string; value: string })
         <span dir="rtl" className="font-naskh text-base text-graphite">
           {ur}
         </span>
-        <span className="text-[10px] uppercase tracking-wide text-graphite/40">{label}</span>
+        <span className="text-[11px] uppercase tracking-wide text-graphite/40">{label}</span>
       </span>
       <span className="tabular-nums text-graphite">{value}</span>
     </div>

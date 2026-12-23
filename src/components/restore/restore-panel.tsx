@@ -77,7 +77,7 @@ export function RestorePanel() {
         </div>
       )}
       {step === "uploading" && <p className="text-sm text-graphite/70">Uploading and analyzing…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-ink">{error}</p>}
 
       {plan && (step === "planned" || step === "applying") && (
         <div className="space-y-4">
@@ -160,7 +160,7 @@ export function RestorePanel() {
       )}
 
       {step === "done" && applyResult && (
-        <div className="rounded border border-green-500 bg-green-50 p-4 text-sm">
+        <div className="rounded border border-success bg-success/10 p-4 text-sm">
           <p className="font-semibold">Restore complete.</p>
           <p>Imported: {applyResult.importedCounts && Object.entries(applyResult.importedCounts).map(([k, v]) => `${k}: ${v}`).join(", ")}</p>
           <p>
@@ -180,7 +180,7 @@ export function RestorePanel() {
           )}
           {applyResult.consistencyIssues && applyResult.consistencyIssues.length > 0 && (
             <div>
-              <p className="font-semibold text-red-700">Post-restore consistency issues found:</p>
+              <p className="font-semibold text-ink">Post-restore consistency issues found:</p>
               <ul className="list-disc pl-5">
                 {applyResult.consistencyIssues.map((issue, i) => (
                   <li key={i}>

@@ -12,6 +12,7 @@ import { parseDefaultPrices, parseDefaultGarmentPrices } from "@/lib/shop-settin
 import { SUIT_TYPE_OPTIONS } from "@/lib/order-options";
 import { en } from "@/lib/locale";
 import type { Metadata } from "next";
+import { Button } from "@/components/ui/button";
 
 // Page title for the browser tab / history entry (and, on the print
 // routes, the browser's own printed page header). The root layout's
@@ -314,12 +315,9 @@ export default async function SettingsPage({
               </>
             )}
 
-            <button
-              type="submit"
-              className="w-full rounded-sm bg-indigo px-4 py-2.5 text-white transition hover:bg-indigo-hover focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2"
-            >
+            <Button type="submit" variant="primary" className="w-full">
               {en.settings.save}
-            </button>
+            </Button>
           </form>
         )}
 
@@ -387,8 +385,8 @@ export default async function SettingsPage({
         )}
 
         {showBackupLanguage && (
-          <fieldset className="mt-4 rounded-sm border border-dashed border-red-300 bg-paper p-5">
-            <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-red-700">
+          <fieldset className="mt-4 rounded-sm border border-dashed border-ink/35 bg-paper p-5">
+            <legend className="px-1 text-sm font-semibold uppercase tracking-wide text-ink">
               {en.settings.resetLocalData}
             </legend>
             <div className="mt-3">

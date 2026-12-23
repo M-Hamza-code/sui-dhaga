@@ -434,7 +434,7 @@ function MeasurementGroup({
 }) {
   return (
     <div>
-      <h3 className="text-[10px] font-medium uppercase tracking-wide text-graphite/40">{title}</h3>
+      <h3 className="text-[11px] font-medium uppercase tracking-wide text-graphite/40">{title}</h3>
       <dl className="mt-1 space-y-0.5">
         {fields.map((field) => (
           <div key={field.key} className="flex items-baseline justify-between gap-3 text-sm">

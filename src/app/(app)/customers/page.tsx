@@ -7,6 +7,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
 import { en } from "@/lib/locale";
 import type { Metadata } from "next";
+import { Button } from "@/components/ui/button";
 
 // Page title for the browser tab / history entry (and, on the print
 // routes, the browser's own printed page header). The root layout's
@@ -51,12 +52,9 @@ export default async function CustomersPage() {
       <PageContainer size="lg">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold tracking-tight text-graphite">{en.customersList.heading}</h1>
-          <Link
-            href="/customers/new"
-            className="rounded-sm bg-indigo px-4 py-2 text-sm text-white transition hover:bg-indigo-hover"
-          >
+          <Button href="/customers/new" variant="primary">
             {en.customersList.addNew}
-          </Link>
+          </Button>
         </div>
 
         {customers.length === 0 ? (

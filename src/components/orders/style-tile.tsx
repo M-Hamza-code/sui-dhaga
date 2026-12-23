@@ -39,7 +39,7 @@ export function StyleTile({
           <img src={imageSrc} alt="" draggable={false} className="h-full w-full object-cover" />
         )}
         {selected && (
-          <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-indigo text-[10px] leading-none text-white shadow">
+          <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-indigo text-[11px] leading-none text-white shadow">
             ✓
           </span>
         )}

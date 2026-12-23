@@ -45,7 +45,13 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
             {shops.map((shop) => (
               <tr
                 key={shop.id}
-                className="group border-b border-console-line/70 transition last:border-0 hover:bg-console-raised/60"
+                // `relative` is load-bearing, not decoration: the row
+                // link below stretches itself with `after:inset-0`, and
+                // an absolutely positioned box resolves against its
+                // nearest POSITIONED ancestor. Without this the overlay
+                // escaped to the viewport and every click anywhere on
+                // the page navigated to whichever row rendered last.
+                className="group relative border-b border-console-line/70 transition last:border-0 hover:bg-console-raised/60"
               >
                 <td className="px-5 py-3.5">
                   <Link
@@ -95,7 +101,7 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
 
                 <td className="px-5 py-3.5 text-right">
                   {!shop.isActive && (
-                    <span className="mr-2 inline-block rounded border border-console-amber/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-console-amber">
+                    <span className="mr-2 inline-block rounded border border-console-amber/40 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-console-amber">
                       Paused
                     </span>
                   )}

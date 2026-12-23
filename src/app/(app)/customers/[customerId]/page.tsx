@@ -109,7 +109,13 @@ export default async function CustomerProfilePage({
           deleteAction={deleteCustomer.bind(null, params.customerId)}
         />
 
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+        {/* Order history gets the full width. It is a seven-column
+            table and this page's whole reason to exist; squeezed into a
+            1fr column beside a usually-empty sidebar it could not fit
+            its own BALANCE column, which silently scrolled out of view
+            behind a hidden scrollbar. The measurement panels are short
+            and read fine side by side underneath. */}
+        <div className="mt-6">
           {/* Order history — primary column */}
           <SectionCard title={en.profile.orderHistory}>
             <PendingOrdersNotice customerId={params.customerId} knownOrderIds={orders.map((o) => o.id)} />
@@ -119,12 +125,12 @@ export default async function CustomerProfilePage({
               </p>
             ) : (
               <div className="overflow-x-auto rounded-sm border border-rule">
-                <table className="w-full min-w-[660px] text-sm">
+                <table className="w-full min-w-[46rem] text-sm">
                   <thead>
                     <tr className="border-b border-rule bg-paper text-left text-xs font-medium uppercase tracking-wide text-graphite/60">
                       <th className="px-3 py-2 pl-4 font-medium">{en.profile.orderColumns.order}</th>
-                      <th className="px-3 py-2 font-medium">{en.profile.orderColumns.date}</th>
-                      <th className="px-3 py-2 font-medium">{en.profile.orderColumns.delivery}</th>
+                      <th className="whitespace-nowrap px-3 py-2 font-medium">{en.profile.orderColumns.date}</th>
+                      <th className="whitespace-nowrap px-3 py-2 font-medium">{en.profile.orderColumns.delivery}</th>
                       <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.suits}</th>
                       <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.total}</th>
                       <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.balance}</th>
@@ -147,7 +153,7 @@ export default async function CustomerProfilePage({
                               fully navigable by mouse and touch exactly as
                               before. */}
                           <td className="p-0">
-                            <Link href={href} className="block px-3 py-2.5 pl-4 tabular-nums font-semibold text-ink whitespace-nowrap">
+                            <Link href={href} className="block whitespace-nowrap px-3 py-2.5 pl-4 font-semibold tabular-nums text-graphite/70 underline-offset-2 hover:text-indigo hover:underline">
                               {formatOrderNumber(order.orderNumber)}
                             </Link>
                           </td>
@@ -215,7 +221,9 @@ export default async function CustomerProfilePage({
               </div>
             )}
           </SectionCard>
+        </div>
 
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Saved measurements — secondary column */}
           <SectionCard
             title={en.profile.savedMeasurements}
@@ -366,7 +374,7 @@ function MeasurementRow({ ur, label, value }: { ur: string; label: string; value
         <span dir="rtl" className="font-naskh text-base text-graphite">
           {ur}
         </span>
-        <span className="text-[10px] uppercase tracking-wide text-graphite/40">{label}</span>
+        <span className="text-[11px] uppercase tracking-wide text-graphite/40">{label}</span>
       </span>
       <span className="tabular-nums text-graphite">{value}</span>
     </div>

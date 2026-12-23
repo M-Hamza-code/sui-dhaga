@@ -155,7 +155,7 @@ export function AppShell({
               foot does not have — it clipped here. The script lives
               where it can breathe: the sign-in screen and the printed
               slips. */}
-          <p className="hidden pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/25 lg:block">
+          <p className="hidden pt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/25 lg:block">
             Stitch Hub
           </p>
         </div>

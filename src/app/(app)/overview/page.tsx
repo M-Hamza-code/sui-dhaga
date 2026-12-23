@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { requireShopId } from "@/lib/tenancy/shop-context";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { SectionCard } from "@/components/ui/section-card";
@@ -117,12 +118,9 @@ export default async function OverviewPage() {
           // action reads as the link it is.
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-amber bg-amber/[0.07] py-2.5 pl-4 pr-3">
             <p className="text-sm text-graphite/80">{en.dashboard.setupNeeded}</p>
-            <Link
-              href="/settings?view=profile"
-              className="whitespace-nowrap text-sm font-medium text-indigo underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
-            >
+            <Button href="/settings?view=profile" variant="secondary" size="sm">
               {en.dashboard.setupNeededAction}
-            </Link>
+            </Button>
           </div>
         )}
 
@@ -165,25 +163,20 @@ export default async function OverviewPage() {
             it leads. Adding a customer without an order is a real but
             secondary case. Searching is navigation, not an action, so it
             reads as a link. */}
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Link
-            href="/customers/new/order"
-            className="rounded-sm bg-indigo px-5 py-2.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(31,58,99,0.3)] transition hover:bg-indigo-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2"
-          >
+        {/* The shop's three ways in, ranked. They were three buttons
+            of identical weight, which made the reader choose between
+            them every time instead of recognising the one they almost
+            always want. Taking an order IS the job. */}
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          <Button href="/customers/new/order" variant="primary">
             {en.search.newCustomer}
-          </Link>
-          <Link
-            href="/customers/new"
-            className="rounded-sm border border-rule bg-card px-4 py-2.5 text-sm text-graphite transition hover:border-indigo/45 hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
-          >
+          </Button>
+          <Button href="/customers/new" variant="secondary">
             {en.search.newCustomerOnly}
-          </Link>
-          <Link
-            href="/dashboard"
-            className="rounded-sm px-2 py-2.5 text-sm text-indigo underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
-          >
+          </Button>
+          <Button href="/dashboard" variant="ghost">
             {en.dashboard.quickActionSearch}
-          </Link>
+          </Button>
         </div>
 
         {/* Recent activity — two columns, matching S2's own established

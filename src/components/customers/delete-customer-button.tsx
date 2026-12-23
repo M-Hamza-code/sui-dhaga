@@ -5,6 +5,7 @@
 // customer's id by the caller.
 import { en } from "@/lib/locale";
 import { isBrowserOnline } from "@/lib/offline/online-status";
+import { Button } from "@/components/ui/button";
 export function DeleteCustomerButton({
   action,
   customerName,
@@ -42,12 +43,9 @@ export function DeleteCustomerButton({
         }
       }}
     >
-      <button
-        type="submit"
-        className="rounded-sm border border-red-300 px-4 py-2 text-sm text-red-700 transition hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1"
-      >
+      <Button type="submit" variant="danger" size="sm">
         {en.profile.deleteCustomer}
-      </button>
+      </Button>
     </form>
   );
 } 

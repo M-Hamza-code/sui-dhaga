@@ -227,7 +227,7 @@ export function OrderMeasurementBlock({
                 <span dir="rtl" className="font-naskh text-lg">
                   {activeFieldDef.ur}
                 </span>
-                <span className="text-[10px] uppercase tracking-wide opacity-75">{activeFieldDef.label}</span>
+                <span className="text-[11px] uppercase tracking-wide opacity-75">{activeFieldDef.label}</span>
               </span>
             )}
           </div>
@@ -318,7 +318,7 @@ function DecimalRow({
       <span dir="rtl" className="font-naskh min-w-[56px] text-base leading-tight text-graphite">
         {ur}
       </span>
-      <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
+      <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
       <span className="flex-1" />
       <MeasurementDecimalField
         fieldKey={fieldKey}
@@ -356,7 +356,7 @@ function PocketRow({
       <span dir="rtl" className="font-naskh min-w-[56px] text-base leading-tight text-graphite">
         {SHALWAR_POCKET_FIELD.ur}
       </span>
-      <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">
+      <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">
         {SHALWAR_POCKET_FIELD.label}
       </span>
       <span className="flex-1" />

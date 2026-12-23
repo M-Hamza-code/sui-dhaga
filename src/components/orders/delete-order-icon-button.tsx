@@ -55,7 +55,7 @@ export function DeleteOrderIconButton({
         disabled={deleting}
         aria-label={en.orderBoard.deleteOrderAriaLabel}
         title={en.orderBoard.deleteOrderAriaLabel}
-        className="flex h-8 w-8 flex-none items-center justify-center rounded-sm text-graphite/40 transition hover:bg-red-50 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-50"
+        className="flex h-8 w-8 flex-none items-center justify-center rounded-sm text-graphite/40 transition hover:bg-ink/5 hover:text-ink focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-50"
       >
         <Trash2 className="h-4 w-4" aria-hidden="true" />
       </button>

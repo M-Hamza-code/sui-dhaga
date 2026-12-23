@@ -104,6 +104,62 @@ const config: Config = {
         "console-amber": "#E3A446",
         "console-success": "#56B084",
       },
+      // ── One radius scale ─────────────────────────────────────────
+      // The app had five radii in play (none / sm / md / lg / full) with
+      // no rule about which went where, so a button on one screen was a
+      // different shape from the same button on another.
+      //
+      // `sm` stays the name every one of the ~250 existing call sites
+      // already uses — it is redefined from 2px to 4px rather than
+      // renamed, which modernises the whole surface in one line instead
+      // of in 250 edits. 2px read as "unstyled"; 4px reads as chosen.
+      // The ledger-paper character this app deliberately has comes from
+      // its hairlines and its type, not from sharp corners.
+      borderRadius: {
+        none: "0",
+        sm: "0.25rem", // controls, inputs, cards — the default
+        DEFAULT: "0.375rem",
+        md: "0.375rem", // panels and anything that groups controls
+        lg: "0.5rem", // the largest container; modals, chart panels
+        full: "9999px", // pills and dots only
+      },
+
+      // ── Elevation ────────────────────────────────────────────────
+      // Three steps, all low and neutral-tinted rather than black, so a
+      // raised surface reads as lifted paper and not as a drop shadow
+      // from 2010. `focus` is the ring every interactive element uses.
+      boxShadow: {
+        sm: "0 1px 2px rgba(43, 39, 36, 0.05)",
+        DEFAULT: "0 1px 3px rgba(43, 39, 36, 0.08), 0 1px 2px rgba(43, 39, 36, 0.04)",
+        md: "0 4px 12px rgba(43, 39, 36, 0.08), 0 1px 3px rgba(43, 39, 36, 0.05)",
+        lg: "0 12px 32px rgba(43, 39, 36, 0.12), 0 2px 8px rgba(43, 39, 36, 0.06)",
+      },
+
+      // ── Motion ───────────────────────────────────────────────────
+      // One easing and two durations. Interface motion exists to show
+      // causality — this moved because you did that — so it is fast
+      // enough to feel like a response and never long enough to wait on.
+      transitionTimingFunction: {
+        out: "cubic-bezier(0.16, 1, 0.3, 1)",
+      },
+      transitionDuration: {
+        fast: "120ms",
+        base: "180ms",
+      },
+      keyframes: {
+        "fade-up": {
+          from: { opacity: "0", transform: "translateY(4px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        shimmer: {
+          "100%": { transform: "translateX(100%)" },
+        },
+      },
+      animation: {
+        "fade-up": "fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        shimmer: "shimmer 1.6s infinite",
+      },
+
       fontFamily: {
         // English UI — IBM Plex Sans replaces the old (never actually
         // loaded) "Inter" reference.

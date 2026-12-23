@@ -52,7 +52,7 @@ export function ThermalPrintButton({ label = "Print on thermal printer" }: { lab
         {state === "printing" ? "Printing…" : label}
       </button>
       {message && (
-        <p role="status" className={`max-w-sm text-right text-xs ${message.ok ? "text-graphite/70" : "text-red-700"}`}>
+        <p role="status" className={`max-w-sm text-right text-xs ${message.ok ? "text-graphite/70" : "text-ink"}`}>
           {message.text}
         </p>
       )}

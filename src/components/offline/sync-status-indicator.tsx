@@ -39,16 +39,16 @@ const TONE: Record<SyncState, string> = {
   synced: "border-rule text-graphite/60",
   syncing: "border-indigo text-indigo",
   pending: "border-amber text-amber",
-  failed: "border-red-300 text-red-700",
-  conflict: "border-red-300 text-red-700",
+  failed: "border-ink/35 text-ink",
+  conflict: "border-ink/35 text-ink",
 };
 
 const DOT_TONE: Record<SyncState, string> = {
   synced: "bg-graphite/30",
   syncing: "bg-indigo animate-pulse",
   pending: "bg-amber",
-  failed: "bg-red-600",
-  conflict: "bg-red-600",
+  failed: "bg-ink",
+  conflict: "bg-ink",
 };
 
 /** `onDark` restyles the pill for the indigo navigation rail. The
@@ -202,7 +202,7 @@ export function SyncStatusIndicator({ onDark = false }: { onDark?: boolean } = {
 
           {summary.conflictCount > 0 && (
             <div className="mt-2">
-              <p className="text-red-700">This information was changed somewhere else and needs attention before it can sync.</p>
+              <p className="text-ink">This information was changed somewhere else and needs attention before it can sync.</p>
               {/* Previously this said a decision was needed but gave
                   nowhere to make it — the conflict could not actually be
                   resolved anywhere in the app. This links to the
@@ -220,7 +220,7 @@ export function SyncStatusIndicator({ onDark = false }: { onDark?: boolean } = {
             </div>
           )}
           {summary.failedCount > 0 && (
-            <p className="mt-2 text-red-700">
+            <p className="mt-2 text-ink">
               Some changes could not reach the server yet. They&apos;re saved safely on this device — nothing was lost.
             </p>
           )}
@@ -244,7 +244,7 @@ export function SyncStatusIndicator({ onDark = false }: { onDark?: boolean } = {
               type="button"
               onClick={handleRetryFailed}
               disabled={manualSyncing}
-              className="mt-2 w-full rounded-sm border border-red-300 px-3 py-1.5 text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+              className="mt-2 w-full rounded-sm border border-ink/35 px-3 py-1.5 text-ink transition hover:bg-ink/5 disabled:opacity-60"
             >
               {manualSyncing ? "Working…" : "Retry failed"}
             </button>

@@ -37,6 +37,7 @@ import {
 import { KAMEEZ_FIELDS, SHALWAR_DECIMAL_FIELDS, SHALWAR_POCKET_FIELD } from "@/lib/measurement-fields";
 import { MeasurementDecimalField } from "@/components/measurement/measurement-decimal-field";
 import { en } from "@/lib/locale";
+import { Button } from "@/components/ui/button";
 
 const SHALWAR_LENGTH = findField("shalwarLength");
 const PANCHA = findField("pancha");
@@ -429,13 +430,9 @@ export function MeasurementForm({
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="mt-5 w-full rounded-sm bg-indigo px-4 py-2.5 text-white transition hover:bg-indigo-hover focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-60"
-        >
+        <Button type="submit" variant="primary" disabled={submitting} className="mt-5 w-full">
           {submitting ? en.orderForm.saving : en.measurementForm.save}
-        </button>
+        </Button>
       </div>
 
       {/* Reference/progress panel only — requirement #8. It never gates
@@ -467,7 +464,7 @@ export function MeasurementForm({
               <span dir="rtl" className="font-naskh text-lg">
                 {activeFieldDef.ur}
               </span>
-              <span className="text-[10px] uppercase tracking-wide opacity-75">{activeFieldDef.label}</span>
+              <span className="text-[11px] uppercase tracking-wide opacity-75">{activeFieldDef.label}</span>
             </span>
           )}
         </div>
@@ -558,7 +555,7 @@ function DecimalRow({
       <span dir="rtl" className="font-naskh min-w-[64px] text-lg leading-tight text-graphite">
         {ur}
       </span>
-      <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
+      <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
       <span className="flex-1" />
       <MeasurementDecimalField
         fieldKey={fieldKey}
@@ -595,7 +592,7 @@ function PocketRow({
       <span dir="rtl" className="font-naskh min-w-[64px] text-lg leading-tight text-graphite">
         {SHALWAR_POCKET_FIELD.ur}
       </span>
-      <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">
+      <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">
         {SHALWAR_POCKET_FIELD.label}
       </span>
       <span className="flex-1" />

@@ -191,7 +191,7 @@ function CoatDecimalRow({
       <span dir="rtl" className="font-naskh min-w-[56px] text-base leading-tight text-graphite">
         {ur}
       </span>
-      <span className="hidden text-[10px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
+      <span className="hidden text-[11px] uppercase tracking-wide text-graphite/40 sm:inline">{label}</span>
       <span className="flex-1" />
       <CoatDecimalField
         fieldKey={fieldKey}

@@ -167,7 +167,7 @@ export function OrderStatusForm({
         ))}
       </select>
       {error && (
-        <p role="alert" className="max-w-[16rem] text-xs text-red-700">
+        <p role="alert" className="max-w-[16rem] text-xs text-ink">
           {error}
         </p>
       )}

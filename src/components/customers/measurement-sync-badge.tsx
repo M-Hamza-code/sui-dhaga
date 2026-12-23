@@ -41,8 +41,8 @@ const TONE: Record<SyncState, string> = {
   synced: "text-graphite/40",
   syncing: "text-indigo",
   pending: "text-amber",
-  failed: "text-red-700",
-  conflict: "text-red-700",
+  failed: "text-ink",
+  conflict: "text-ink",
 };
 
 export function MeasurementSyncBadge({ customerId }: { customerId: string }) {

@@ -32,6 +32,7 @@ import { DuplicatePhoneNotice } from "@/components/customers/duplicate-phone-not
 import { enqueueCreateCustomer, processSyncQueue } from "@/lib/offline/sync-engine";
 import { navigateAfterLocalSave } from "@/lib/offline/navigate";
 import { en } from "@/lib/locale";
+import { Button } from "@/components/ui/button";
 
 const INPUT_CLASS =
   "mt-1 block w-full rounded-sm border border-rule bg-paper px-3 py-2 text-graphite focus:border-indigo focus:outline-none focus:ring-1 focus:ring-indigo";
@@ -133,13 +134,9 @@ export function NewCustomerForm() {
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full rounded-sm bg-indigo px-4 py-2.5 text-white transition hover:bg-indigo-hover focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-60"
-      >
+      <Button type="submit" variant="primary" disabled={submitting} className="w-full">
         {submitting ? en.orderForm.saving : en.customerForm.newSubmit}
-      </button>
+      </Button>
     </form>
   );
 }
