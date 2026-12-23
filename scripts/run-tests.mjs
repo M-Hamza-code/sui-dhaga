@@ -41,6 +41,25 @@ function killProcessTree(pid) {
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * Every test file is run through tsx, not bare `node`.
+ *
+ * The suites are all .mjs, so bare node CAN start them — but a growing
+ * number import application modules to test them directly (the offline
+ * read adapters, the restore engine, the ESC/POS encoder) and those
+ * imports reach TypeScript sources and `@/...` path aliases. Bare node
+ * resolves neither, so those suites died with ERR_MODULE_NOT_FOUND
+ * before their first assertion while the runner reported only a
+ * non-zero exit — indistinguishable, in a 39-file run, from a real
+ * failure. tsx handles .mjs unchanged and resolves the rest, so one
+ * interpreter now covers the whole suite.
+ *
+ * Resolved as a path rather than invoking the `tsx` shim in
+ * node_modules/.bin: that needs shell:true on Windows, and this runner
+ * already goes out of its way to be correct there (see killProcessTree).
+ */
+const TSX_CLI = path.join(PROJECT_ROOT, "node_modules", "tsx", "dist", "cli.mjs");
+
 process.loadEnvFile(path.join(PROJECT_ROOT, ".env.test"));
 const dbName = assertTestDatabase(process.env.DATABASE_URL);
 console.log(`✔ Verified isolated test database: "${dbName}"`);
@@ -107,14 +126,29 @@ if (!ready) {
 console.log(`✔ Test server ready on ${baseUrl}\n`);
 
 let exitCode = 0;
+const failed = [];
 for (const file of testFiles) {
   console.log(`\n=== ${path.basename(file)} ===`);
-  const result = spawnSync(process.execPath, [file], {
+  const result = spawnSync(process.execPath, [TSX_CLI, file], {
     cwd: PROJECT_ROOT,
     env: process.env,
     stdio: "inherit",
   });
-  if (result.status !== 0) exitCode = 1;
+  if (result.status !== 0) {
+    exitCode = 1;
+    failed.push(path.basename(file));
+  }
+}
+
+// A named list, not just a non-zero exit code. Running the whole suite
+// prints thousands of lines; without this, finding which of 39 files
+// failed means scrolling back through all of it.
+console.log(`\n${"─".repeat(60)}`);
+if (failed.length === 0) {
+  console.log(`✔ ${testFiles.length}/${testFiles.length} suites passed.`);
+} else {
+  console.log(`✖ ${failed.length} of ${testFiles.length} suites failed:`);
+  for (const name of failed) console.log(`   - ${name}`);
 }
 
 stopServer();

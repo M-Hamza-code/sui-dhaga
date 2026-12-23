@@ -44,9 +44,16 @@ const port = process.env.TEST_SERVER_PORT || "3001";
 console.log(`✔ Verified isolated test database: "${dbName}"`);
 console.log(`Starting isolated test server on http://localhost:${port} ...`);
 
+// NEXT_DIST_DIR — the same isolation run-tests.mjs sets, and for the
+// same reason. Without it this server writes its build output into the
+// very same `.next` the admin's own `npm run dev` is using, and the two
+// corrupt each other's chunk manifest: requests start 500-ing on
+// whichever server you happen to be looking at, for no reason visible
+// in either one's own code. The port and the database were already
+// isolated; the build directory was the one thing left shared.
 const child = spawn(`npx next dev -p ${port}`, {
   cwd: PROJECT_ROOT,
-  env: process.env,
+  env: { ...process.env, NEXT_DIST_DIR: ".next-test" },
   stdio: "inherit",
   shell: true,
 });
