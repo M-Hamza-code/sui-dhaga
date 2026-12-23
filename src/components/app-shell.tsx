@@ -58,7 +58,24 @@ function isActive(pathname: string, owns: readonly string[]): boolean {
   return owns.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-export function AppShell({ email, children }: { email: string | null; children: React.ReactNode }) {
+export function AppShell({
+  email,
+  shopName,
+  shopTagline,
+  children,
+}: {
+  email: string | null;
+  /**
+   * Multi-tenancy — the signed-in shop's own name. Passed from the
+   * (app) layout rather than read from the locale table: `en.app.name`
+   * is the PRODUCT's name, and printing it in every tenant's rail was
+   * exactly the bug that showed Sui Dhaga to every other shop.
+   */
+  shopName: string;
+  /** The shop's own address line, when it has saved one. Null is normal and simply renders nothing. */
+  shopTagline: string | null;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname() ?? "";
 
   if (BARE_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
@@ -83,15 +100,12 @@ export function AppShell({ email, children }: { email: string | null; children: 
           href="/overview"
           className="hidden flex-none items-baseline gap-2 rounded-sm px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 lg:flex lg:flex-col lg:items-start lg:gap-0 lg:border-b lg:border-white/10 lg:px-5 lg:pb-4 lg:pt-5"
         >
-          <span
-            className="hidden whitespace-nowrap font-nastaliq text-2xl leading-[1.7] text-white lg:inline"
-            dir="rtl"
-          >
-            {en.app.nameUrdu}
+          <span className="hidden max-w-full truncate text-[15px] font-semibold tracking-tight text-white lg:inline">
+            {shopName}
           </span>
-          <span className="hidden whitespace-nowrap text-[10px] uppercase tracking-widest text-white/45 lg:inline">
-            {en.app.tagline}
-          </span>
+          {shopTagline && (
+            <span className="hidden max-w-full truncate text-[11px] text-white/45 lg:inline">{shopTagline}</span>
+          )}
         </Link>
 
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:mt-3 lg:flex-none lg:flex-col lg:items-stretch lg:gap-0.5 lg:overflow-visible lg:px-3">
@@ -133,6 +147,17 @@ export function AppShell({ email, children }: { email: string | null; children: 
             <SyncStatusIndicator onDark />
             <SettingsMenu email={email} onDark />
           </div>
+
+          {/* The shop owns the masthead; the platform signs the foot.
+              Both identities are present and neither competes — which is
+              the whole problem a white-label product has to solve. */}
+          {/* Wordmark only. Nastaliq needs vertical room that a rail
+              foot does not have — it clipped here. The script lives
+              where it can breathe: the sign-in screen and the printed
+              slips. */}
+          <p className="hidden pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/25 lg:block">
+            Stitch Hub
+          </p>
         </div>
       </nav>
 

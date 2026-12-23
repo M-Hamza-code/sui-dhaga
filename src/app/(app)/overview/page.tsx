@@ -110,11 +110,16 @@ export default async function OverviewPage() {
         </div>
 
         {needsShopDetails && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-amber bg-amber/10 px-4 py-3">
-            <p className="text-sm text-graphite">{en.dashboard.setupNeeded}</p>
+          // A prompt, not an alarm. Filled amber with a full border made
+          // the least urgent thing on the page the loudest — it outranked
+          // the overdue count sitting right beneath it. A left accent
+          // carries the same meaning at a fraction of the volume, and the
+          // action reads as the link it is.
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-amber bg-amber/[0.07] py-2.5 pl-4 pr-3">
+            <p className="text-sm text-graphite/80">{en.dashboard.setupNeeded}</p>
             <Link
               href="/settings?view=profile"
-              className="rounded-sm border border-amber px-3 py-1.5 text-sm font-medium text-graphite transition hover:bg-amber/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
+              className="whitespace-nowrap text-sm font-medium text-indigo underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
             >
               {en.dashboard.setupNeededAction}
             </Link>
@@ -153,31 +158,29 @@ export default async function OverviewPage() {
           />
         </div>
 
-        {/* Quick Actions — links only, every target is an existing,
-            unchanged route/flow. No new forms, no new logic.
-
-            No longer wrapped in a SectionCard. Three buttons inside a
-            bordered, shadowed panel with its own heading gave the
-            lightest content on the page the same visual weight as the
-            order and customer lists below it — a lot of chrome around
-            what is really just a toolbar. The buttons are the content;
-            they don't need a container to announce them. */}
-        <div className="mt-6 flex flex-wrap gap-2.5">
+        {/* The shop's three ways in, ranked.
+            They were three buttons of identical weight, which made the
+            reader choose between them every time instead of recognising
+            the one they almost always want. Taking an order IS the job;
+            it leads. Adding a customer without an order is a real but
+            secondary case. Searching is navigation, not an action, so it
+            reads as a link. */}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
           <Link
             href="/customers/new/order"
-            className="rounded-sm bg-indigo px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2"
+            className="rounded-sm bg-indigo px-5 py-2.5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(31,58,99,0.3)] transition hover:bg-indigo-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2"
           >
             {en.search.newCustomer}
           </Link>
           <Link
             href="/customers/new"
-            className="rounded-sm border border-rule bg-card px-4 py-2.5 text-sm text-graphite transition hover:border-indigo/40 hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
+            className="rounded-sm border border-rule bg-card px-4 py-2.5 text-sm text-graphite transition hover:border-indigo/45 hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
           >
             {en.search.newCustomerOnly}
           </Link>
           <Link
             href="/dashboard"
-            className="rounded-sm border border-rule bg-card px-4 py-2.5 text-sm text-graphite transition hover:border-indigo/40 hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
+            className="rounded-sm px-2 py-2.5 text-sm text-indigo underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1"
           >
             {en.dashboard.quickActionSearch}
           </Link>
@@ -204,7 +207,12 @@ export default async function OverviewPage() {
                       href={`/customers/${order.customerId}/orders/${order.id}`}
                       className="flex items-center gap-3 py-2.5 text-sm transition hover:bg-paper"
                     >
-                      <span className="w-12 flex-none tabular-nums font-semibold text-ink">
+                      {/* A bare red "1" read as an error marker, not as
+                          an order number. The hash says what it is, and
+                          graphite keeps ink reserved for things the
+                          reader is meant to act on. */}
+                      <span className="w-12 flex-none tabular-nums font-semibold text-graphite/70">
+                        <span aria-hidden="true" className="text-graphite/35">#</span>
                         {formatOrderNumber(order.orderNumber)}
                       </span>
                       <span className="min-w-[7rem] flex-1 truncate text-graphite">{order.customer.name}</span>

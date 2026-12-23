@@ -1,0 +1,171 @@
+import { login } from "@/lib/auth-actions";
+import { en } from "@/lib/locale";
+
+// The one sign-in surface for the whole platform.
+//
+// WHO USES IT
+// A shop owner and a Stitch Hub operator sign in through exactly this
+// screen. Nothing on it decides which: the EMAIL does, because an email
+// address already belongs to exactly one account and that account
+// already belongs to exactly one shop (or to none, for an operator).
+// Where you land afterwards differs; how you get there does not.
+//
+// WHY THE SHOP NAME IS COSMETIC
+// stitchhub.co/sui-dhaga shows that shop's name, which matters when you
+// are selling to a business that wants to see itself. It is branding
+// and nothing more — `shop` never reaches the credential check, so
+// opening another shop's URL cannot sign you into their books, and
+// getting the URL wrong cannot lock you out of your own.
+//
+// LAYOUT
+// Two panels, not a card adrift in an empty page. The left states what
+// this is and who it belongs to; the right does the one job. On a phone
+// the left panel collapses to a compact header so the form is reachable
+// without scrolling.
+
+export interface SignInShop {
+  name: string;
+  /** Shown under the name when the shop has filled in its address. Never invented. */
+  address: string | null;
+}
+
+export function SignInScreen({
+  shop,
+  error,
+  retryAfterMinutes,
+}: {
+  /** The shop whose URL was used, if any. Branding only — see this file's header. */
+  shop?: SignInShop;
+  error?: "invalid" | "locked";
+  retryAfterMinutes?: number;
+}) {
+  const minutes = Math.max(1, retryAfterMinutes ?? 1);
+  const lockedMessage =
+    minutes === 1 ? en.auth.lockedOutOneMinute : en.auth.lockedOutTemplate.replace("{minutes}", String(minutes));
+
+  return (
+    <main className="min-h-screen bg-paper lg:grid lg:min-h-screen lg:grid-cols-[1.05fr_1fr]">
+      {/* ── Identity ───────────────────────────────────────────────── */}
+      <section className="relative isolate flex flex-col justify-between overflow-hidden bg-[#141C2B] px-7 py-8 text-white sm:px-10 lg:px-14 lg:py-14">
+        {/* A single soft wash, not a gradient-for-its-own-sake: it lifts
+            the brand mark off a flat field without introducing a colour
+            the design system does not already have. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full bg-indigo/40 blur-3xl"
+        />
+
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-base font-semibold tracking-tight text-white">Stitch Hub</span>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/35">
+            Tailoring, managed
+          </span>
+        </div>
+
+        <div className="py-10 lg:py-0">
+          {shop ? (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40">Signing in to</p>
+              <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
+                {shop.name}
+              </h1>
+              {shop.address && <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-white/45">{shop.address}</p>}
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
+                Every order, every measurement,
+                <br className="hidden sm:inline" /> in one place.
+              </h1>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/45">
+                Customers, measurements, orders and printed work slips — for your shop, on any device, online or not.
+              </p>
+            </>
+          )}
+        </div>
+
+        {/* The Nastaliq mark is the product's own voice and the reason
+            this screen does not read as generic SaaS. Kept at the foot,
+            quiet, rather than competing with the heading. */}
+        <p dir="rtl" className="font-nastaliq text-2xl leading-[1.9] text-white/30">
+          {en.app.nameUrdu}
+        </p>
+      </section>
+
+      {/* ── The form ───────────────────────────────────────────────── */}
+      <section className="flex items-center justify-center px-6 py-12 sm:px-10 lg:py-14">
+        <div className="w-full max-w-[22rem]">
+          <h2 className="text-xl font-semibold tracking-tight text-graphite">Sign in</h2>
+          <p className="mt-1.5 text-sm text-graphite/55">
+            {shop ? "Use the email your shop was set up with." : "Use the email your account was set up with."}
+          </p>
+
+          <form action={login} className="mt-8 space-y-5">
+            <Field id="email" label={en.auth.email}>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                autoFocus
+                placeholder="you@example.com"
+                className={INPUT}
+              />
+            </Field>
+
+            <Field id="password" label={en.auth.password}>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                placeholder="••••••••"
+                className={INPUT}
+              />
+            </Field>
+
+            {/* Amber, not red: a mistyped password is a routine event,
+                not a failure state. Red here would also collide with the
+                ink the whole app uses for headings. */}
+            {error && (
+              <p role="alert" className="rounded-sm border border-amber/50 bg-amber/10 px-3.5 py-2.5 text-sm text-graphite">
+                {error === "locked" ? lockedMessage : en.auth.invalidCredentials}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={error === "locked"}
+              className="w-full rounded-sm bg-indigo px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Sign in
+            </button>
+          </form>
+
+          <p className="mt-8 border-t border-rule pt-5 text-xs leading-relaxed text-graphite/40">
+            Trouble signing in? Ask whoever set up your shop to reset your password — Stitch Hub never emails one.
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+// 44px tall and full width: this is used standing at a shop counter,
+// often on a laptop trackpad, sometimes on a phone. A 36px input is a
+// desk-and-mouse assumption.
+const INPUT =
+  "block h-11 w-full rounded-sm border border-rule bg-card px-3.5 text-[15px] text-graphite transition placeholder:text-graphite/30 focus:border-indigo focus:outline-none focus:ring-2 focus:ring-indigo/25";
+
+function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-graphite/60">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}

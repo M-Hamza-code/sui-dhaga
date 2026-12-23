@@ -1,22 +1,19 @@
-// Step 46 — presentation-only. Formalizes the bordered-card-with-a-
-// small-caps-title pattern already used throughout the app (Settings'
-// fieldsets, Order Form's sections) into one reusable wrapper. Step 48
-// adopted it for Customer Profile's Order History/Saved Measurements.
-// Step 49 adopts it for the Order Form's own sections (Customer,
-// Measurements, Styles, Payment), replacing their hand-rolled
-// `<section><h2>` markup with this same shared card — and adds the one
-// small addition that required: an optional `id`, passed straight
-// through to the outer element, so the Order Form's sticky section nav
-// can scroll to `#measurements` etc. Omitted, behavior is identical to
-// before (id is simply absent) — every existing call site is unaffected.
-// Step 50 — adds `scroll-mt-20` to the same outer element, fixing the
-// Order Form's sticky nav covering the top of the section it just
-// scrolled to. `scroll-margin-top` only ever affects the browser's own
-// scroll-into-view targeting of an *anchored* element (one with a
-// matching `id` in the URL fragment) — with no `id` (every other current
-// call site), it is a complete no-op, so this is safe to apply
-// unconditionally rather than adding a second prop just for the Order
-// Form's own three/four anchored sections.
+// The bordered panel with a small-caps title, used for the Order Form's
+// sections, the Customer Profile's lists, the Dashboard's recent
+// activity, and Settings' fieldsets.
+//
+// WHAT THE REDESIGN FIXED
+// The title was ink red, uppercase and bold — the single most dated
+// thing in the interface, and a misuse of the palette's most emphatic
+// colour on a label that is only ever scaffolding. Ink is for headings
+// the reader is meant to ACT on; a panel title just says where you are.
+// It is graphite now, and the panel earns its separation from a
+// hairline rule rather than from colour.
+//
+// The API is unchanged (id / title / action / children), so every call
+// site picks this up without edits. `id` and the scroll margin still
+// exist for the Order Form's sticky section nav; with no id they are a
+// complete no-op, exactly as before.
 export function SectionCard({
   id,
   title,
@@ -29,12 +26,12 @@ export function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div id={id} className="scroll-mt-20 rounded-sm border border-rule bg-card p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-ink">{title}</h2>
+    <div id={id} className="scroll-mt-20 overflow-hidden rounded-sm border border-rule/70 bg-card shadow-[0_1px_2px_rgba(43,39,36,0.04)]">
+      <div className="flex items-center justify-between gap-3 border-b border-rule/60 px-5 py-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-graphite/55">{title}</h2>
         {action}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="px-5 py-4">{children}</div>
     </div>
   );
 }

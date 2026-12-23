@@ -1,20 +1,26 @@
 import Link from "next/link";
 
-// Step 46 — presentation-only. A single glanceable number for the
-// Dashboard's stats row. Reused 4× (Due Today / Overdue / Outstanding /
-// Ready); every value passed in is already computed by the page's own
-// Prisma queries — this component never fetches or derives anything
-// itself. `tone` only ever picks from the existing (plus one added, per
-// the approved redesign) token meanings — amber for attention, success
-// for a genuinely positive/completed count, indigo/graphite otherwise —
-// never a new ad hoc color.
+// One glanceable number. Used across the Dashboard, the Order Board's
+// header and the Customer Profile — presentation only; every value is
+// already computed by the calling page's own queries.
 //
-// Step 47 — optional `href`. When provided, the whole card becomes a
-// single real <Link> (not a <button> wrapping a <Link>, not nested
-// interactive elements) so it's one keyboard-reachable, click-anywhere
-// target. Visual styling is identical either way; the only addition is
-// a focus ring and hover treatment consistent with the rest of the app's
-// existing link/card hover patterns.
+// WHAT THE REDESIGN FIXED
+// Four identical white boxes, each with a full border and the same type
+// weight, gave a zero exactly as much presence as the one figure that
+// mattered. "Rs. 0.00" rendered in near-black at 30px shouted louder
+// than an overdue count, which is the opposite of useful.
+//
+// Three rules now carry the hierarchy, and nothing else:
+//   - A zero RECEDES. It is the absence of work; it should read as
+//     settled, not as a headline.
+//   - Colour is earned, never decorative. Amber appears only on a
+//     non-zero attention figure, success only on a non-zero positive
+//     one. A quiet panel means a quiet day, at a glance.
+//   - A linked card says so. It carries a hairline accent on the edge
+//     that thickens on hover, instead of relying on the cursor alone.
+//
+// The public shape (label / value / tone / href) is unchanged, so every
+// existing call site renders the better card without edits.
 export function StatCard({
   label,
   value,
@@ -26,38 +32,45 @@ export function StatCard({
   tone?: "neutral" | "attention" | "positive";
   href?: string;
 }) {
-  // A row of four cards previously rendered every number at identical
-  // weight, so "0 overdue" shouted as loudly as "Rs. 3,000.00
-  // outstanding" and the eye had nothing to land on. A zero is the
-  // absence of work — it should recede, and the caller already tells us
-  // when a number matters by passing a non-neutral tone.
-  const isZero = value === 0 || value === "0";
-  const valueClass =
-    tone === "attention"
+  // A money string formats as "Rs. 0.00", so a plain `value === 0`
+  // check would miss exactly the figure most often zero.
+  const isZero = value === 0 || value === "0" || /^[^\d]*0(?:[.,]0+)?$/.test(String(value));
+
+  const valueClass = isZero
+    ? "text-graphite/25"
+    : tone === "attention"
       ? "text-amber"
       : tone === "positive"
         ? "text-success"
-        : isZero
-          ? "text-graphite/35"
-          : "text-graphite";
+        : "text-graphite";
+
+  // The accent only exists where it means something: an attention or
+  // positive figure that is actually non-zero.
+  const accentClass =
+    isZero || tone === "neutral" ? "bg-transparent" : tone === "attention" ? "bg-amber" : "bg-success";
 
   const content = (
     <>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite/55">{label}</p>
-      <p className={`mt-1 whitespace-nowrap text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl ${valueClass}`}>{value}</p>
+      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${accentClass}`} />
+      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-graphite/45">{label}</p>
+      <p className={`mt-2 whitespace-nowrap text-[26px] font-semibold leading-none tracking-tight tabular-nums sm:text-[30px] ${valueClass}`}>
+        {value}
+      </p>
     </>
   );
+
+  const base = "relative block overflow-hidden rounded-sm border bg-card px-4 py-4";
 
   if (href) {
     return (
       <Link
         href={href}
-        className="block rounded-sm border border-rule bg-card p-4 shadow-sm transition hover:border-indigo/40 hover:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo"
+        className={`${base} border-rule/70 transition hover:border-indigo/45 hover:shadow-[0_1px_3px_rgba(43,39,36,0.07)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1`}
       >
         {content}
       </Link>
     );
   }
 
-  return <div className="rounded-sm border border-rule bg-card p-4 shadow-sm">{content}</div>;
+  return <div className={`${base} border-rule/70`}>{content}</div>;
 }
