@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { createShop } from "@/lib/tenancy/platform-actions";
+import { Button } from "@/components/ui/button";
+import { CONSOLE_INPUT_CLASS, Field } from "@/components/ui/field";
 
 // Provisioning form for a new shop.
 //
@@ -50,21 +51,33 @@ export function NewShopForm() {
       )}
 
       <Panel title="The business" hint="What the shop is called, and how it is identified across the platform.">
-        <Field label="Shop name" hint="Shown to its own staff, and on its printed receipts.">
+        <Field
+          tone="console"
+          label="Shop name"
+          htmlFor="shop-name"
+          hint="Shown to its own staff, and on its printed receipts."
+        >
           <input
+            id="shop-name"
             name="name"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             required
             autoComplete="off"
             placeholder="Sui Dhaga"
-            className={INPUT}
+            className={CONSOLE_INPUT_CLASS}
           />
         </Field>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="URL key" hint="Lowercase, hyphenated. Permanent once set.">
+          <Field
+            tone="console"
+            label="URL key"
+            htmlFor="shop-slug"
+            hint="Lowercase, hyphenated. Permanent once set."
+          >
             <input
+              id="shop-slug"
               name="slug"
               value={slug}
               onChange={(e) => {
@@ -75,12 +88,18 @@ export function NewShopForm() {
               autoComplete="off"
               spellCheck={false}
               placeholder="sui-dhaga"
-              className={`${INPUT} font-mono`}
+              className={`${CONSOLE_INPUT_CLASS} font-mono`}
             />
           </Field>
 
-          <Field label="Code prefix" hint={`Customer codes become ${codePrefix || "SD"}-000001.`}>
+          <Field
+            tone="console"
+            label="Code prefix"
+            htmlFor="shop-prefix"
+            hint={`Customer codes become ${codePrefix || "SD"}-000001.`}
+          >
             <input
+              id="shop-prefix"
               name="codePrefix"
               value={codePrefix}
               onChange={(e) => {
@@ -92,7 +111,7 @@ export function NewShopForm() {
               autoComplete="off"
               spellCheck={false}
               placeholder="SD"
-              className={`${INPUT} font-mono uppercase`}
+              className={`${CONSOLE_INPUT_CLASS} font-mono uppercase`}
             />
           </Field>
         </div>
@@ -103,54 +122,73 @@ export function NewShopForm() {
         hint="The one account that can sign in to this shop. They can be given the password directly; nothing is emailed."
       >
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Name">
-            <input name="adminName" required autoComplete="off" placeholder="Shop owner" className={INPUT} />
+          <Field tone="console" label="Name" htmlFor="admin-name">
+            <input
+              id="admin-name"
+              name="adminName"
+              required
+              autoComplete="off"
+              placeholder="Shop owner"
+              className={CONSOLE_INPUT_CLASS}
+            />
           </Field>
-          <Field label="Email" hint="Used to sign in. Must be unique across the whole platform.">
-            <input name="adminEmail" type="email" required autoComplete="off" placeholder="owner@example.com" className={INPUT} />
+          <Field
+            tone="console"
+            label="Email"
+            htmlFor="admin-email"
+            hint="Used to sign in. Must be unique across the whole platform."
+          >
+            <input
+              id="admin-email"
+              name="adminEmail"
+              type="email"
+              required
+              autoComplete="off"
+              placeholder="owner@example.com"
+              className={CONSOLE_INPUT_CLASS}
+            />
           </Field>
         </div>
-        <Field label="Password" hint="At least 8 characters. Ask them to change it after their first sign-in.">
-          <input name="adminPassword" type="text" required minLength={8} autoComplete="new-password" className={`${INPUT} font-mono`} />
+        <Field
+          tone="console"
+          label="Password"
+          htmlFor="admin-password"
+          hint="At least 8 characters. Ask them to change it after their first sign-in."
+        >
+          {/* type="text", not "password": the operator is reading this
+              value out to the shop owner, and a field they cannot see is
+              a field they will mistype. */}
+          <input
+            id="admin-password"
+            name="adminPassword"
+            type="text"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            className={`${CONSOLE_INPUT_CLASS} font-mono`}
+          />
         </Field>
       </Panel>
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-sm bg-console-accent px-5 py-2.5 text-sm font-medium text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" tone="console" variant="primary" disabled={pending}>
           {pending ? "Creating shop…" : "Create shop"}
-        </button>
-        <Link href="/platform" className="rounded-sm px-3 py-2 text-sm text-console-muted transition hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent">
+        </Button>
+        <Button href="/platform" tone="console" variant="ghost">
           Cancel
-        </Link>
+        </Button>
       </div>
     </form>
   );
 }
 
-const INPUT =
-  "mt-1.5 w-full rounded-sm border border-console-line bg-console-bg px-3 py-2 text-sm text-white placeholder:text-console-faint focus:border-console-edge focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent";
-
 function Panel({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-sm border border-console-line bg-console-surface p-5">
+    <section className="rounded-md border border-console-line bg-console-surface p-5">
       <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-console-text">{title}</h2>
       <p className="mt-1 max-w-prose text-xs text-console-faint">{hint}</p>
       <div className="mt-5 space-y-5">{children}</div>
     </section>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-xs font-medium text-console-muted">{label}</span>
-      {children}
-      {hint && <span className="mt-1.5 block text-[11px] text-console-faint">{hint}</span>}
-    </label>
   );
 }
 

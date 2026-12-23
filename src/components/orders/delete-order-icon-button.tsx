@@ -17,6 +17,7 @@
 // destination (there is no "detail page" concept to leave from here).
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDeleteOrder } from "./use-delete-order";
 import { en } from "@/lib/locale";
 
@@ -33,15 +34,6 @@ export function DeleteOrderIconButton({
   const router = useRouter();
   const { deleting, error, deleteOrder } = useDeleteOrder(customerId, orderId, orderNumberDisplay);
 
-  function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-    // Each cell in this row is its own <Link> (order-board-table.tsx's
-    // own established pattern) rather than the whole <tr> — this cell
-    // has no Link to fight, but stopping propagation keeps this action
-    // self-contained regardless of how the row around it evolves.
-    event.stopPropagation();
-    deleteOrder(() => router.refresh());
-  }
-
   return (
     <div className="flex items-center justify-end gap-1.5">
       {error && (
@@ -49,16 +41,25 @@ export function DeleteOrderIconButton({
           {error}
         </span>
       )}
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={deleting}
-        aria-label={en.orderBoard.deleteOrderAriaLabel}
-        title={en.orderBoard.deleteOrderAriaLabel}
-        className="flex h-8 w-8 flex-none items-center justify-center rounded-sm text-graphite/40 transition hover:bg-ink/5 hover:text-ink focus:outline-none focus:ring-2 focus:ring-indigo focus:ring-offset-2 disabled:opacity-50"
-      >
-        <Trash2 className="h-4 w-4" aria-hidden="true" />
-      </button>
+      <ConfirmDialog
+        destructive
+        pending={deleting}
+        title={`Delete order ${orderNumberDisplay}?`}
+        description="The order and its measurement snapshot are removed. The customer, and every other order of theirs, is untouched. This cannot be undone."
+        confirmLabel={`Delete ${orderNumberDisplay}`}
+        onConfirm={() => deleteOrder(() => router.refresh())}
+        trigger={
+          <button
+            type="button"
+            disabled={deleting}
+            aria-label={en.orderBoard.deleteOrderAriaLabel}
+            title={en.orderBoard.deleteOrderAriaLabel}
+            className="flex h-8 w-8 flex-none items-center justify-center rounded-sm text-graphite/40 transition-colors duration-fast ease-out hover:bg-ink/5 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        }
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { logout } from "@/lib/auth-actions";
+import { Button } from "@/components/ui/button";
 
 // Sign-out for the Stitch Hub console header.
 //
@@ -11,12 +12,9 @@ import { logout } from "@/lib/auth-actions";
 export function PlatformSignOut() {
   return (
     <form action={logout}>
-      <button
-        type="submit"
-        className="rounded-sm border border-console-line px-3 py-1.5 text-xs font-medium text-console-muted transition hover:border-console-edge hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
-      >
+      <Button type="submit" tone="console" variant="ghost" size="sm">
         Sign out
-      </button>
+      </Button>
     </form>
   );
 }

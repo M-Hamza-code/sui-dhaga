@@ -12,13 +12,17 @@
 // enforced by construction, not by anything in this component: `orderId`
 // is the one specific order this button was rendered for.
 //
-// No existing Dialog/Modal component exists in this project (confirmed
-// by inspection) — window.confirm() is the SAME mechanism
-// delete-customer-button.tsx already uses for its own destructive
-// action; this reuses that established pattern rather than introducing
-// a new one.
+// The confirmation is now <ConfirmDialog> (Radix) rather than
+// window.confirm(). The original note here read "no existing
+// Dialog/Modal component exists in this project" — one does now, and
+// every destructive action in the app shares it, so the prompt can name
+// the order and the consequence instead of asking "OK?" in browser
+// chrome.
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { navigateAfterLocalSave } from "@/lib/offline/navigate";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDeleteOrder } from "./use-delete-order";
 import { en } from "@/lib/locale";
 
@@ -47,14 +51,20 @@ export function DeleteOrderButton({
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={deleting}
-        className="rounded-sm border border-ink/35 px-3.5 py-2 text-sm text-ink transition hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:opacity-60"
-      >
-        {deleting ? en.orderDetail.deletingOrder : en.orderDetail.deleteOrderLinkLabel}
-      </button>
+      <ConfirmDialog
+        destructive
+        pending={deleting}
+        title={`Delete order ${orderNumberDisplay}?`}
+        description="The order and its measurement snapshot are removed. The customer, and every other order of theirs, is untouched. This cannot be undone."
+        confirmLabel={`Delete ${orderNumberDisplay}`}
+        onConfirm={handleClick}
+        trigger={
+          <Button variant="danger" disabled={deleting}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {deleting ? en.orderDetail.deletingOrder : en.orderDetail.deleteOrderLinkLabel}
+          </Button>
+        }
+      />
       {error && (
         <p role="alert" className="text-xs text-amber">
           {error}

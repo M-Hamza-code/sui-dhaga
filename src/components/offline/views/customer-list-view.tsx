@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CELL_LINK, CELL_LINK_TD, DataTable, SkeletonRows, TableHead, Th, Tr } from "@/components/ui/data-table";
 import { ShellLink } from "@/components/offline/shell-link";
 import { formatDate } from "@/lib/format";
 import { readAllCustomersLegacyLocally, type LocalCustomerListRow } from "@/lib/offline/read-adapters";
@@ -36,9 +37,14 @@ export function CustomerListView() {
       <PageContainer size="lg">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold tracking-tight text-graphite">{en.customersList.heading}</h1>
+          {/* ShellLink, not Button: offline navigation goes through the
+              mirror's own router, which Button's next/link cannot drive.
+              The classes mirror Button's `primary` so the two surfaces
+              still look identical — the one place the primitive is
+              deliberately duplicated rather than used. */}
           <ShellLink
             to="/customers/new"
-            className="rounded-sm bg-indigo px-4 py-2 text-sm text-white transition hover:bg-indigo-hover hover:no-underline"
+            className="inline-flex h-9 select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm bg-indigo px-4 text-sm font-medium text-white shadow-sm transition-colors duration-fast ease-out hover:bg-indigo-hover hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
           >
             {en.customersList.addNew}
           </ShellLink>
@@ -49,53 +55,60 @@ export function CustomerListView() {
             <EmptyState title={en.customersList.emptyTitle} description={en.customersList.emptyDescription} />
           </div>
         ) : (
-          <div className="mt-6 overflow-x-auto rounded-sm border border-rule bg-card shadow-sm">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-rule bg-paper text-left text-xs font-semibold uppercase tracking-wide text-graphite/60">
-                  <th className="px-4 py-2.5">{en.customersList.columns.code}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.name}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.phone}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.created}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {customers.map((customer) => (
-                  <tr key={customer.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
-                    <td className="p-0">
+          <DataTable className="mt-6">
+            <TableHead>
+              <Th>{en.customersList.columns.code}</Th>
+              <Th>{en.customersList.columns.name}</Th>
+              <Th>{en.customersList.columns.phone}</Th>
+              <Th>{en.customersList.columns.created}</Th>
+            </TableHead>
+            <tbody>
+              {/* Until Dexie answers, this table had a header and no
+                  body — indistinguishable from a shop with no customers,
+                  which for an offline device is exactly the wrong thing
+                  to imply. */}
+              {!loaded ? (
+                <SkeletonRows columns={4} />
+              ) : (
+                customers.map((customer) => (
+                  <Tr key={customer.id}>
+                    <td className={CELL_LINK_TD}>
                       <ShellLink
                         to={`/customers/${customer.id}`}
-                        className="block w-full px-4 py-3 text-left font-medium text-indigo hover:underline"
+                        className={`${CELL_LINK.app} w-full text-left font-medium text-indigo`}
                       >
                         {customer.customerCode ?? "Pending sync…"}
                       </ShellLink>
                     </td>
-                    <td className="p-0">
-                      <ShellLink to={`/customers/${customer.id}`} className="block w-full px-4 py-3 text-left font-medium text-graphite hover:no-underline">
+                    <td className={CELL_LINK_TD}>
+                      <ShellLink
+                        to={`/customers/${customer.id}`}
+                        className={`${CELL_LINK.app} w-full text-left font-medium text-graphite hover:no-underline`}
+                      >
                         {customer.name}
                       </ShellLink>
                     </td>
-                    <td className="p-0">
+                    <td className={CELL_LINK_TD}>
                       <ShellLink
                         to={`/customers/${customer.id}`}
-                        className="block w-full px-4 py-3 text-left tabular-nums text-graphite hover:no-underline"
+                        className={`${CELL_LINK.app} w-full text-left tabular-nums text-graphite hover:no-underline`}
                       >
                         {customer.phonePrimary}
                       </ShellLink>
                     </td>
-                    <td className="p-0">
+                    <td className={CELL_LINK_TD}>
                       <ShellLink
                         to={`/customers/${customer.id}`}
-                        className="block w-full px-4 py-3 text-left tabular-nums text-graphite/70 hover:no-underline"
+                        className={`${CELL_LINK.app} w-full text-left tabular-nums text-graphite/70 hover:no-underline`}
                       >
                         {formatDate(new Date(customer.createdAt))}
                       </ShellLink>
                     </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  </Tr>
+                ))
+              )}
+            </tbody>
+          </DataTable>
         )}
       </PageContainer>
     </main>

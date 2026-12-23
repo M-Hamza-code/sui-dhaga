@@ -17,6 +17,7 @@
 import { useEffect } from "react";
 import { KAMEEZ_FIELDS, SHALWAR_DECIMAL_FIELDS, SHALWAR_POCKET_FIELD } from "@/lib/measurement-fields";
 import { MeasurementDecimalField } from "@/components/measurement/measurement-decimal-field";
+import { SELECT_CLASS } from "@/components/ui/field";
 import { en } from "@/lib/locale";
 
 const SHALWAR_LENGTH = findField("shalwarLength");
@@ -366,8 +367,8 @@ function PocketRow({
         value={value}
         onFocus={onFocus}
         onChange={(event) => onChange(event.target.value)}
-        className={`rounded-sm border px-2 py-1 text-sm focus:outline-none ${
-          isChanged ? "border-amber bg-amber/10 text-amber" : "border-rule bg-card text-graphite focus:border-indigo"
+        className={`${SELECT_CLASS} ${
+          isChanged ? "border-amber bg-amber/10 text-amber" : "border-rule text-graphite focus:border-indigo"
         }`}
       >
         <option value="">{en.measurementForm.notSpecified}</option>

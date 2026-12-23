@@ -163,7 +163,18 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
       <PageContainer size="xl">
         <h1 className="text-2xl font-semibold tracking-tight text-graphite">{en.nav.orderBoard}</h1>
 
-        <div className="mt-4 flex flex-wrap gap-1.5 rounded-sm border border-rule bg-card p-1.5 shadow-sm">
+        {/* One scrolling row, never a wrapping block. Eight tabs in a
+            `flex-wrap` container reflowed into two or three ragged rows
+            at anything under a wide desktop, which changed the height of
+            the toolbar as the window moved and buried the active tab in
+            the middle of a pile. A single row that scrolls keeps the
+            order of the tabs meaningful — the shop's workflow reads left
+            to right — and keeps the table in the same place on screen.
+            `-mx-*`/`px-*` let the scrolled content run to the edge of
+            the viewport on a phone instead of being clipped inside a
+            card's padding. */}
+        <div className="-mx-4 mt-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="inline-flex min-w-full gap-1 rounded-md border border-rule bg-card p-1 shadow-sm">
           <TabLink tab="all" activeTab={activeTab} label={en.orderBoard.tabAll} count={allCount} tone="neutral" />
           <TabLink tab="new" activeTab={activeTab} label={en.orderBoard.tabNew} count={newCount} tone="neutral" />
           <TabLink tab="overdue" activeTab={activeTab} label={en.search.overdue} count={overdueCount} tone="attention" />
@@ -171,7 +182,8 @@ export default async function OrderBoardPage({ searchParams }: { searchParams: {
           <TabLink tab="stitching" activeTab={activeTab} label={en.orderBoard.tabStitching} count={stitchingCount} tone="neutral" />
           <TabLink tab="ready" activeTab={activeTab} label={en.orderBoard.tabReady} count={readyCount} tone="success" />
           <TabLink tab="outstanding" activeTab={activeTab} label={en.orderBoard.tabOutstanding} count={outstandingCount} tone="attention" />
-          <TabLink tab="delivered" activeTab={activeTab} label={en.orderBoard.tabDelivered} count={deliveredCount} tone="success" />
+            <TabLink tab="delivered" activeTab={activeTab} label={en.orderBoard.tabDelivered} count={deliveredCount} tone="success" />
+          </div>
         </div>
 
         <div className="mt-4">
@@ -208,6 +220,8 @@ function TabLink({
 }) {
   const isActive = tab === activeTab;
   const badgeTone =
+    // A zero recedes rather than shouting a colour: "0 overdue" is good
+    // news and must not wear the same amber as "7 overdue".
     count === 0
       ? "bg-paper text-graphite/40"
       : tone === "attention"
@@ -219,8 +233,8 @@ function TabLink({
     <Link
       href={`/orders?tab=${tab}`}
       aria-current={isActive ? "page" : undefined}
-      className={`flex items-center gap-2 rounded-sm px-3.5 py-1.5 text-sm font-medium transition ${
-        isActive ? "bg-indigo text-white" : "text-graphite/70 hover:bg-paper hover:text-ink"
+      className={`flex flex-none items-center gap-2 whitespace-nowrap rounded-sm px-3.5 py-1.5 text-sm font-medium transition-colors duration-fast ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1 focus-visible:ring-offset-card ${
+        isActive ? "bg-indigo text-white shadow-sm" : "text-graphite/70 hover:bg-paper hover:text-ink"
       }`}
     >
       {label}

@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CELL_LINK, CELL_LINK_TD, DataTable, TableHead, Th, Tr } from "@/components/ui/data-table";
 import { en } from "@/lib/locale";
 import type { Metadata } from "next";
 import { Button } from "@/components/ui/button";
@@ -62,17 +63,14 @@ export default async function CustomersPage() {
             <EmptyState title={en.customersList.emptyTitle} description={en.customersList.emptyDescription} />
           </div>
         ) : (
-          <div className="mt-6 overflow-x-auto rounded-sm border border-rule bg-card shadow-sm">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-rule bg-paper text-left text-xs font-semibold uppercase tracking-wide text-graphite/60">
-                  <th className="px-4 py-2.5">{en.customersList.columns.code}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.name}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.phone}</th>
-                  <th className="px-4 py-2.5">{en.customersList.columns.created}</th>
-                </tr>
-              </thead>
-              <tbody>
+          <DataTable className="mt-6">
+            <TableHead>
+              <Th>{en.customersList.columns.code}</Th>
+              <Th>{en.customersList.columns.name}</Th>
+              <Th>{en.customersList.columns.phone}</Th>
+              <Th>{en.customersList.columns.created}</Th>
+            </TableHead>
+            <tbody>
                 {customers.map((customer) => {
                   const href = `/customers/${customer.id}`;
                   return (
@@ -87,45 +85,32 @@ export default async function CustomersPage() {
                     // already use, with only the first cell in the tab
                     // order (see those files for the full reasoning).
                     // Same destination, same query, same four columns.
-                    <tr key={customer.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
-                      <td className="p-0">
-                        <Link href={href} className="block px-4 py-3 font-medium text-indigo hover:underline">
+                    <Tr key={customer.id}>
+                      <td className={CELL_LINK_TD}>
+                        <Link href={href} className={`${CELL_LINK.app} font-medium text-indigo`}>
                           {customer.customerCode}
                         </Link>
                       </td>
-                      <td className="p-0">
-                        <Link
-                          href={href}
-                          tabIndex={-1}
-                          className="block px-4 py-3 font-medium text-graphite"
-                        >
+                      <td className={CELL_LINK_TD}>
+                        <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} font-medium text-graphite`}>
                           {customer.name}
                         </Link>
                       </td>
-                      <td className="p-0">
-                        <Link
-                          href={href}
-                          tabIndex={-1}
-                          className="block px-4 py-3 tabular-nums text-graphite"
-                        >
+                      <td className={CELL_LINK_TD}>
+                        <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} tabular-nums text-graphite`}>
                           {customer.phonePrimary}
                         </Link>
                       </td>
-                      <td className="p-0">
-                        <Link
-                          href={href}
-                          tabIndex={-1}
-                          className="block px-4 py-3 tabular-nums text-graphite/70"
-                        >
+                      <td className={CELL_LINK_TD}>
+                        <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} tabular-nums text-graphite/70`}>
                           {formatDate(customer.createdAt)}
                         </Link>
                       </td>
-                    </tr>
+                    </Tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+            </tbody>
+          </DataTable>
         )}
       </PageContainer>
     </main>

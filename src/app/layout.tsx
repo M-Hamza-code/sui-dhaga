@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Noto_Naskh_Arabic, Noto_Nastaliq_Urdu } from "next/font/google";
 import { GlobalShortcuts } from "@/components/global-shortcuts";
+import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/lib/locale";
 import { InitialSyncBootstrap } from "@/components/offline/initial-sync-bootstrap";
 import { SyncQueueBootstrap } from "@/components/offline/sync-queue-bootstrap";
@@ -127,7 +128,14 @@ export default function RootLayout({
             the component's own JSX renders them — see the Phase 0 audit
             finding. AppShell itself, and every route's actual rendered
             output, are unchanged; only where the session is read moved. */}
-        {children}
+        {/* Mounted at the ROOT, not inside (app): the operator console,
+            the sign-in screens and the offline shell all act on things
+            too, and feedback that only exists on half the product is
+            worse than none — it teaches the reader that silence means
+            success, which it then does not. The provider renders its
+            children straight through and costs nothing until something
+            is actually shown. */}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

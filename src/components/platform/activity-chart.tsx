@@ -66,9 +66,17 @@ export function ActivityChart({
           // A flat line along zero looks like a rendering failure. Say
           // plainly that there was nothing, which is a real and normal
           // answer for a platform with one shop on it.
-          <p className="flex h-[260px] items-center justify-center text-sm text-console-faint">
-            No orders in this period.
-          </p>
+          //
+          // Deliberately NOT the chart's own 260px: holding full height
+          // for a single sentence left a third of the page as a void,
+          // and nothing is gained by reserving space for a chart that
+          // cannot appear without a reload anyway — both metrics come
+          // from the same orders, so if one window is empty the other
+          // is too, and the toggle cannot make this box jump.
+          <div className="flex h-[132px] flex-col items-center justify-center gap-1 text-center">
+            <p className="text-sm text-console-muted">No orders in this period.</p>
+            <p className="text-xs text-console-faint">Try a longer window, or check back once the shop starts trading.</p>
+          </div>
         ) : (
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={series} margin={{ top: 4, right: 16, bottom: 0, left: 4 }}>
@@ -138,7 +146,7 @@ function MetricTab({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded px-3 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent ${
+      className={`rounded-sm px-3 py-1 text-xs font-medium transition-colors duration-fast ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent ${
         active ? "bg-console-raised text-console-text" : "text-console-faint hover:text-console-muted"
       }`}
     >

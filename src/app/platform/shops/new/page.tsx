@@ -1,7 +1,8 @@
-import Link from "next/link";
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import { requirePlatformAdmin } from "@/lib/tenancy/platform-auth";
 import { NewShopForm } from "@/components/platform/new-shop-form";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Add a shop · Stitch Hub" };
 
@@ -14,14 +15,12 @@ export default async function NewShopPage() {
 
   return (
     <>
-      <Link
-        href="/platform"
-        className="inline-block rounded-sm text-sm text-console-muted transition hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
-      >
-        ← Overview
-      </Link>
+      <Button href="/platform" tone="console" variant="ghost" size="sm" className="-ml-3">
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Overview
+      </Button>
 
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-console-text">Add a shop</h1>
+      <h1 className="mt-3 text-2xl font-semibold tracking-tight text-console-text">Add a shop</h1>
       <p className="mt-1 max-w-prose text-sm text-console-muted">
         Creates the business, its first admin account, and its own copy of the pocket, patti and pancha catalogue. The
         shop can take its first order immediately. Nothing is shared with any other shop.

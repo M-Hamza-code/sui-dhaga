@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/ui/page-container";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { CELL_LINK, CELL_LINK_TD, DataTable, SkeletonRows, Tr } from "@/components/ui/data-table";
 import { ShellLink } from "@/components/offline/shell-link";
 import { OrderStatusForm } from "@/components/orders/order-status-form";
 import { OfflineDeleteOrderIconButton } from "@/components/offline/offline-delete-order-icon-button";
@@ -92,39 +93,46 @@ export function OrderBoardView() {
       <PageContainer size="xl">
         <h1 className="text-2xl font-semibold tracking-tight text-graphite">{en.nav.orderBoard}</h1>
 
-        <div className="mt-4 flex flex-wrap gap-1.5 rounded-sm border border-rule bg-card p-1.5 shadow-sm">
-          {TABS.map(({ tab: t, label }) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`flex items-center gap-2 rounded-sm px-3.5 py-1.5 text-sm font-medium transition ${
-                tab === t ? "bg-indigo text-white" : "text-graphite/70 hover:bg-paper hover:text-ink"
-              }`}
-            >
-              {label}
-              <span className={`tabular-nums rounded-full px-1.5 py-0.5 text-xs ${tab === t ? "bg-white/20 text-white" : "bg-paper text-graphite/60"}`}>
-                {countFor(t)}
-              </span>
-            </button>
-          ))}
+        {/* Same scrolling single row as the online board — see the note
+            in src/app/(app)/orders/page.tsx for why eight tabs must not
+            wrap. The two screens are the same screen to the person using
+            them, so they must not reflow differently. */}
+        <div className="-mx-4 mt-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="inline-flex min-w-full gap-1 rounded-md border border-rule bg-card p-1 shadow-sm">
+            {TABS.map(({ tab: t, label }) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                aria-current={tab === t ? "page" : undefined}
+                className={`flex flex-none items-center gap-2 whitespace-nowrap rounded-sm px-3.5 py-1.5 text-sm font-medium transition-colors duration-fast ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-1 focus-visible:ring-offset-card ${
+                  tab === t ? "bg-indigo text-white shadow-sm" : "text-graphite/70 hover:bg-paper hover:text-ink"
+                }`}
+              >
+                {label}
+                <span className={`tabular-nums rounded-full px-1.5 py-0.5 text-xs ${tab === t ? "bg-white/20 text-white" : "bg-paper text-graphite/60"}`}>
+                  {countFor(t)}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="mt-4">
           {loaded && rows.length === 0 ? (
             <EmptyState title={en.orderBoard.emptyHint} description={en.orderBoard.emptyHint} />
           ) : (
-            <div className="overflow-x-auto rounded-sm border border-rule bg-card shadow-sm">
-              <table className="w-full text-sm">
+            <DataTable>
                 <tbody>
+                  {!loaded && <SkeletonRows columns={3} />}
                   {rows.map((order) => {
                     const orderNumberDisplay = order.orderNumber ? formatOrderNumber(order.orderNumber) : "Pending sync…";
                     return (
-                      <tr key={order.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
-                        <td className="p-0">
+                      <Tr key={order.id}>
+                        <td className={CELL_LINK_TD}>
                           <ShellLink
                             to={`/customers/${order.customerId}/orders/${order.id}`}
-                            className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:no-underline"
+                            className={`${CELL_LINK.app} flex w-full flex-wrap items-center gap-3 text-left hover:no-underline`}
                           >
                             <span className="tabular-nums font-semibold text-ink">{orderNumberDisplay}</span>
                             <span className="min-w-[8rem] flex-1 truncate text-graphite">{order.customerName}</span>
@@ -138,10 +146,10 @@ export function OrderBoardView() {
                             <StatusBadge status={order.status} />
                           </ShellLink>
                         </td>
-                        <td className="p-0 pr-2">
+                        <td className="px-2 py-2.5">
                           <OrderStatusForm customerId={order.customerId} orderId={order.id} status={order.status} />
                         </td>
-                        <td className="p-0 pr-2">
+                        <td className="py-2.5 pr-4 text-right">
                           <OfflineDeleteOrderIconButton
                             customerId={order.customerId}
                             orderId={order.id}
@@ -149,12 +157,11 @@ export function OrderBoardView() {
                             onDeleted={reload}
                           />
                         </td>
-                      </tr>
+                      </Tr>
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
+            </DataTable>
           )}
         </div>
       </PageContainer>

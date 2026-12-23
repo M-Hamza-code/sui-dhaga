@@ -51,6 +51,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { OrderStatus } from "@prisma/client";
 import { STATUS_TONE } from "@/components/ui/status-badge";
+import { SELECT_CLASS } from "@/components/ui/field";
 import { enqueueOrderStatusUpdate, processSyncQueue, isValidSelectableOrderStatus } from "@/lib/offline/sync-engine";
 import { getOfflineDb, isOfflineDbAvailable } from "@/lib/offline/db";
 import { en } from "@/lib/locale";
@@ -154,7 +155,12 @@ export function OrderStatusForm({
         aria-label={en.orderBoard.statusSelectAriaLabel}
         value={displayStatus}
         onChange={handleChange}
-        className={`rounded-sm border px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-indigo ${STATUS_TONE[displayStatus]}`}
+        // SELECT_CLASS strips the browser's own chevron and inset
+        // border; STATUS_TONE then supplies the border and text colour,
+        // so the control keeps tinting itself with the same mapping
+        // StatusBadge uses. `bg-card` from SELECT_CLASS is overridden by
+        // whichever background the tone carries.
+        className={`${SELECT_CLASS} ${STATUS_TONE[displayStatus]}`}
       >
         {/* PENDING is legacy — not a selectable target, but stays valid as
             the current value so a still-PENDING order renders correctly

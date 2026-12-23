@@ -26,11 +26,19 @@ export function StatCard({
   value,
   tone = "neutral",
   href,
+  footnote,
 }: {
   label: string;
   value: string | number;
   tone?: "neutral" | "attention" | "positive";
   href?: string;
+  /**
+   * One quiet line under the number, for the figure that qualifies it —
+   * "Rs. 12,400 booked" under a count of orders taken. Always below the
+   * value, never beside it: a number with a second number on the same
+   * line stops being glanceable, which is this card's whole job.
+   */
+  footnote?: string;
 }) {
   // A money string formats as "Rs. 0.00", so a plain `value === 0`
   // check would miss exactly the figure most often zero.
@@ -56,6 +64,7 @@ export function StatCard({
       <p className={`mt-2 whitespace-nowrap text-[26px] font-semibold leading-none tracking-tight tabular-nums sm:text-[30px] ${valueClass}`}>
         {value}
       </p>
+      {footnote && <p className="mt-1.5 truncate text-xs tabular-nums text-graphite/50">{footnote}</p>}
     </>
   );
 

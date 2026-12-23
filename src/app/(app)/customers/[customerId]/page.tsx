@@ -5,6 +5,7 @@ import { formatDate, formatMoney, formatOrderNumber, formatRelativeTime } from "
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { SectionCard } from "@/components/ui/section-card";
+import { CELL_LINK, CELL_LINK_TD, DataTable, TableHead, Th, Tr } from "@/components/ui/data-table";
 import { deleteCustomer } from "@/lib/customer-actions";
 import { CustomerIdentityCard } from "@/components/customers/customer-identity-card";
 import { PendingOrdersNotice } from "@/components/customers/pending-orders-notice";
@@ -124,101 +125,84 @@ export default async function CustomerProfilePage({
                 {en.profile.noOrdersYet}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-sm border border-rule">
-                <table className="w-full min-w-[46rem] text-sm">
-                  <thead>
-                    <tr className="border-b border-rule bg-paper text-left text-xs font-medium uppercase tracking-wide text-graphite/60">
-                      <th className="px-3 py-2 pl-4 font-medium">{en.profile.orderColumns.order}</th>
-                      <th className="whitespace-nowrap px-3 py-2 font-medium">{en.profile.orderColumns.date}</th>
-                      <th className="whitespace-nowrap px-3 py-2 font-medium">{en.profile.orderColumns.delivery}</th>
-                      <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.suits}</th>
-                      <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.total}</th>
-                      <th className="px-3 py-2 text-right font-medium">{en.profile.orderColumns.balance}</th>
-                      <th className="px-3 py-2 pr-4 font-medium">{en.profile.orderColumns.status}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map((order) => {
-                      const href = `/customers/${params.customerId}/orders/${order.id}`;
-                      return (
-                        <tr key={order.id} className="border-b border-rule/60 last:border-b-0 hover:bg-paper">
-                          {/* Each cell is its own <Link> to the same order,
-                              the same pattern (and for the same reason) the
-                              Order Board's own table uses. That left five
-                              identical extra tab stops per row and a screen
-                              reader repeating one destination six times.
-                              Only the first cell stays in the tab order;
-                              tabIndex={-1} takes the rest out of it without
-                              affecting clicking, so every cell is still
-                              fully navigable by mouse and touch exactly as
-                              before. */}
-                          <td className="p-0">
-                            <Link href={href} className="block whitespace-nowrap px-3 py-2.5 pl-4 font-semibold tabular-nums text-graphite/70 underline-offset-2 hover:text-indigo hover:underline">
-                              {formatOrderNumber(order.orderNumber)}
-                            </Link>
-                          </td>
-                          <td className="p-0">
-                            <Link
-                              href={href}
-                              tabIndex={-1}
-                              className="block px-3 py-2.5 tabular-nums text-graphite/70 whitespace-nowrap"
-                            >
-                              {formatDate(order.orderDate)}
-                            </Link>
-                          </td>
-                          <td className="p-0">
-                            <Link
-                              href={href}
-                              tabIndex={-1}
-                              className="block px-3 py-2.5 tabular-nums text-graphite/70 whitespace-nowrap"
-                            >
-                              {order.deliveryDate ? formatDate(order.deliveryDate) : "—"}
-                            </Link>
-                          </td>
-                          {/* Orders created before per-suit OrderItem tracking
-                              was wired into order creation have no items rows
-                              yet — every order is at least 1 physical suit,
-                              so that case falls back to 1 rather than 0. */}
-                          <td className="p-0">
-                            <Link
-                              href={href}
-                              tabIndex={-1}
-                              className="block px-3 py-2.5 text-right tabular-nums text-graphite whitespace-nowrap"
-                            >
-                              {Math.max(1, order._count.items)}
-                            </Link>
-                          </td>
-                          <td className="p-0">
-                            <Link
-                              href={href}
-                              tabIndex={-1}
-                              className="block px-3 py-2.5 text-right tabular-nums text-graphite whitespace-nowrap"
-                            >
-                              {formatMoney(order.totalAmount)}
-                            </Link>
-                          </td>
-                          <td className="p-0">
-                            <Link
-                              href={href}
-                              tabIndex={-1}
-                              className={`block px-3 py-2.5 text-right tabular-nums ${Number(order.balanceAmount) > 0 ? "text-amber" : "text-graphite/40"}`}
-                            >
-                              {formatMoney(order.balanceAmount)}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-2 pr-4">
-                            {/* Phase 11 (§2/§4) — reconciles a locally-
-                                pending status change (Order Detail's
-                                OrderStatusForm) that hasn't synced yet;
-                                see that component's own comment. */}
-                            <OrderHistoryStatus orderId={order.id} serverStatus={order.status} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              // No shadow: this table sits INSIDE a SectionCard, which
+              // already carries the app's one elevation step. Two stacked
+              // shadows is how a design system starts looking muddy.
+              <DataTable minWidth="min-w-[46rem]" className="shadow-none">
+                <TableHead>
+                  <Th>{en.profile.orderColumns.order}</Th>
+                  <Th className="whitespace-nowrap">{en.profile.orderColumns.date}</Th>
+                  <Th className="whitespace-nowrap">{en.profile.orderColumns.delivery}</Th>
+                  <Th align="right">{en.profile.orderColumns.suits}</Th>
+                  <Th align="right">{en.profile.orderColumns.total}</Th>
+                  <Th align="right">{en.profile.orderColumns.balance}</Th>
+                  <Th>{en.profile.orderColumns.status}</Th>
+                </TableHead>
+                <tbody>
+                  {orders.map((order) => {
+                    const href = `/customers/${params.customerId}/orders/${order.id}`;
+                    return (
+                      <Tr key={order.id}>
+                        {/* Each cell is its own <Link> to the same order,
+                            the same pattern (and for the same reason) the
+                            Order Board's own table uses. That left five
+                            identical extra tab stops per row and a screen
+                            reader repeating one destination six times.
+                            Only the first cell stays in the tab order;
+                            tabIndex={-1} takes the rest out of it without
+                            affecting clicking, so every cell is still
+                            fully navigable by mouse and touch exactly as
+                            before. */}
+                        <td className={CELL_LINK_TD}>
+                          <Link href={href} className={`${CELL_LINK.app} whitespace-nowrap font-semibold tabular-nums text-ink`}>
+                            {formatOrderNumber(order.orderNumber)}
+                          </Link>
+                        </td>
+                        <td className={CELL_LINK_TD}>
+                          <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} whitespace-nowrap tabular-nums text-graphite/70`}>
+                            {formatDate(order.orderDate)}
+                          </Link>
+                        </td>
+                        <td className={CELL_LINK_TD}>
+                          <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} whitespace-nowrap tabular-nums text-graphite/70`}>
+                            {order.deliveryDate ? formatDate(order.deliveryDate) : "—"}
+                          </Link>
+                        </td>
+                        {/* Orders created before per-suit OrderItem tracking
+                            was wired into order creation have no items rows
+                            yet — every order is at least 1 physical suit,
+                            so that case falls back to 1 rather than 0. */}
+                        <td className={CELL_LINK_TD}>
+                          <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} whitespace-nowrap text-right tabular-nums text-graphite`}>
+                            {Math.max(1, order._count.items)}
+                          </Link>
+                        </td>
+                        <td className={CELL_LINK_TD}>
+                          <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} whitespace-nowrap text-right tabular-nums text-graphite`}>
+                            {formatMoney(order.totalAmount)}
+                          </Link>
+                        </td>
+                        <td className={CELL_LINK_TD}>
+                          <Link
+                            href={href}
+                            tabIndex={-1}
+                            className={`${CELL_LINK.app} text-right tabular-nums ${Number(order.balanceAmount) > 0 ? "font-medium text-amber" : "text-graphite/40"}`}
+                          >
+                            {formatMoney(order.balanceAmount)}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {/* Phase 11 (§2/§4) — reconciles a locally-
+                              pending status change (Order Detail's
+                              OrderStatusForm) that hasn't synced yet;
+                              see that component's own comment. */}
+                          <OrderHistoryStatus orderId={order.id} serverStatus={order.status} />
+                        </td>
+                      </Tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
             )}
           </SectionCard>
         </div>

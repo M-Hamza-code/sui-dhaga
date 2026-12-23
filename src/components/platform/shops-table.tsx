@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { formatMoney } from "@/lib/format";
+import { TableHead, Th, Tr } from "@/components/ui/data-table";
 import type { ShopSummary } from "@/lib/tenancy/platform-metrics";
 
 // Every shop, as one scannable table.
@@ -21,7 +22,7 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
 
   return (
     <section className="overflow-hidden rounded-lg border border-console-line bg-console-surface">
-      <header className="flex items-baseline justify-between gap-3 border-b border-console-line px-5 py-4">
+      <header className="flex items-baseline justify-between gap-3 border-b border-console-line px-4 py-3.5">
         <h2 className="text-sm font-medium text-console-text">Shops</h2>
         <span className="text-xs tabular-nums text-console-faint">
           {shops.length} {shops.length === 1 ? "shop" : "shops"}
@@ -30,30 +31,35 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[46rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-console-line text-left">
-              <Th>Shop</Th>
-              <Th className="w-[20%]">Volume</Th>
-              <Th className="w-24 text-right">Customers</Th>
-              <Th className="w-24 text-right">Open</Th>
-              <Th className="w-32 text-right">Outstanding</Th>
-              <Th className="w-32">Last order</Th>
-              <th className="w-10" />
-            </tr>
-          </thead>
+          <TableHead tone="console">
+            <Th>Shop</Th>
+            <Th className="w-[20%]">Volume</Th>
+            <Th align="right" className="w-24">
+              Customers
+            </Th>
+            <Th align="right" className="w-24">
+              Open
+            </Th>
+            <Th align="right" className="w-32">
+              Outstanding
+            </Th>
+            <Th className="w-32">Last order</Th>
+            <Th className="w-10" />
+          </TableHead>
           <tbody>
             {shops.map((shop) => (
-              <tr
+              <Tr
                 key={shop.id}
+                tone="console"
                 // `relative` is load-bearing, not decoration: the row
                 // link below stretches itself with `after:inset-0`, and
                 // an absolutely positioned box resolves against its
                 // nearest POSITIONED ancestor. Without this the overlay
                 // escaped to the viewport and every click anywhere on
                 // the page navigated to whichever row rendered last.
-                className="group relative border-b border-console-line/70 transition last:border-0 hover:bg-console-raised/60"
+                className="group relative"
               >
-                <td className="px-5 py-3.5">
+                <td className="px-4 py-3.5">
                   <Link
                     href={`/platform/shops/${shop.id}`}
                     // The row's single focusable target. `after:inset-0`
@@ -67,7 +73,7 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
                   <span className="mt-0.5 block font-mono text-[11px] text-console-faint">/{shop.slug}</span>
                 </td>
 
-                <td className="px-5 py-3.5">
+                <td className="px-4 py-3.5">
                   <div className="flex items-center gap-2.5">
                     <div className="h-1.5 w-full max-w-[7rem] overflow-hidden rounded-full bg-console-raised">
                       <div
@@ -89,7 +95,7 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
                   {formatMoney(shop.outstanding)}
                 </Td>
 
-                <td className="whitespace-nowrap px-5 py-3.5 text-xs text-console-faint">
+                <td className="whitespace-nowrap px-4 py-3.5 text-xs text-console-faint">
                   {shop.lastOrderAt ? (
                     relativeDay(shop.lastOrderAt)
                   ) : (
@@ -99,7 +105,7 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
                   )}
                 </td>
 
-                <td className="px-5 py-3.5 text-right">
+                <td className="px-4 py-3.5 text-right">
                   {!shop.isActive && (
                     <span className="mr-2 inline-block rounded border border-console-amber/40 px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-console-amber">
                       Paused
@@ -110,20 +116,12 @@ export function ShopsTable({ shops }: { shops: ShopSummary[] }) {
                     aria-hidden="true"
                   />
                 </td>
-              </tr>
+              </Tr>
             ))}
           </tbody>
         </table>
       </div>
     </section>
-  );
-}
-
-function Th({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return (
-    <th className={`px-5 py-2.5 text-[11px] font-medium uppercase tracking-wide text-console-faint ${className}`}>
-      {children}
-    </th>
   );
 }
 
@@ -140,7 +138,7 @@ function Td({
 }) {
   const colour = tone === "amber" ? "text-console-amber" : dim ? "text-console-faint/60" : "text-console-muted";
   return (
-    <td className={`whitespace-nowrap px-5 py-3.5 tabular-nums ${align === "right" ? "text-right" : ""} ${colour}`}>
+    <td className={`whitespace-nowrap px-4 py-3.5 tabular-nums ${align === "right" ? "text-right" : ""} ${colour}`}>
       {children}
     </td>
   );

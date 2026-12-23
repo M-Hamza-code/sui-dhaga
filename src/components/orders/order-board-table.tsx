@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Order, Customer } from "@prisma/client";
 import { formatDate, formatMoney, formatOrderNumber } from "@/lib/format";
+import { CELL_LINK, CELL_LINK_TD, DataTable, TableHead, Th, Tr } from "@/components/ui/data-table";
 import { OrderStatusForm } from "./order-status-form";
 import { DeleteOrderIconButton } from "./delete-order-icon-button";
 import { en } from "@/lib/locale";
@@ -41,32 +42,29 @@ export function OrderBoardTable({
   redirectTo: string;
 }) {
   return (
-    <div className="overflow-x-auto rounded-sm border border-rule bg-card shadow-sm">
-      <table className="w-full min-w-[820px] text-sm">
-        <thead>
-          <tr className="border-b border-rule bg-paper text-left text-xs font-semibold uppercase tracking-wide text-graphite/60">
-            <Th className="pl-4">{en.orderBoard.columns.orderNo}</Th>
-            <Th>{en.orderBoard.columns.customer}</Th>
-            <Th>{en.orderBoard.columns.phone}</Th>
-            <Th>{en.orderBoard.columns.deliveryDate}</Th>
-            <Th className="text-right">{en.orderBoard.columns.suits}</Th>
-            <Th className="text-right">{en.orderBoard.columns.balance}</Th>
-            <Th>{en.orderBoard.columns.status}</Th>
-            {/* Step 56 (Issue 4) — icon-only action column; the header
-                itself stays visually quiet (no label competing with
-                Status right next to it) but keeps a real accessible name. */}
-            <Th className="pr-4 text-right">
-              <span className="sr-only">{en.orderBoard.columns.actions}</span>
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
+    <DataTable minWidth="min-w-[820px]">
+      <TableHead>
+        <Th>{en.orderBoard.columns.orderNo}</Th>
+        <Th>{en.orderBoard.columns.customer}</Th>
+        <Th>{en.orderBoard.columns.phone}</Th>
+        <Th>{en.orderBoard.columns.deliveryDate}</Th>
+        <Th align="right">{en.orderBoard.columns.suits}</Th>
+        <Th align="right">{en.orderBoard.columns.balance}</Th>
+        <Th>{en.orderBoard.columns.status}</Th>
+        {/* Step 56 (Issue 4) — icon-only action column; the header
+            itself stays visually quiet (no label competing with
+            Status right next to it) but keeps a real accessible name. */}
+        <Th align="right">
+          <span className="sr-only">{en.orderBoard.columns.actions}</span>
+        </Th>
+      </TableHead>
+      <tbody>
           {orders.map((order) => {
             const isOverdue = Boolean(order.deliveryDate && order.deliveryDate < todayStart && order.status !== "DELIVERED");
             const href = `/customers/${order.customerId}/orders/${order.id}`;
             const suitCount = Math.max(1, order._count.items);
             return (
-              <tr key={order.id} className="border-b border-rule/60 transition last:border-b-0 hover:bg-indigo/5">
+              <Tr key={order.id}>
                 {/* Each cell in a row is its own <Link> to the same order
                     (see this file's header for why the whole <tr> can't
                     be one <a>). That left five identical extra tab stops
@@ -76,57 +74,45 @@ export function OrderBoardTable({
                     takes the rest out of it without affecting clicking,
                     so every cell is still fully navigable by mouse and
                     touch exactly as before. */}
-                <td className={`p-0 ${isOverdue ? "border-l-4 border-l-amber" : ""}`}>
-                  <Link href={href} className="block px-4 py-3 tabular-nums font-semibold text-ink">
+                <td className={`${CELL_LINK_TD} ${isOverdue ? "border-l-4 border-l-amber" : ""}`}>
+                  <Link href={href} className={`${CELL_LINK.app} tabular-nums font-semibold text-ink`}>
                     {formatOrderNumber(order.orderNumber)}
                   </Link>
                 </td>
-                <td className="p-0">
-                  <Link
-                    href={href}
-                    tabIndex={-1}
-                    className="block px-3 py-3 font-medium text-graphite"
-                  >
+                <td className={CELL_LINK_TD}>
+                  <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} font-medium text-graphite`}>
                     {order.customer.name}
                   </Link>
                 </td>
-                <td className="p-0">
-                  <Link
-                    href={href}
-                    tabIndex={-1}
-                    className="block px-3 py-3 tabular-nums text-graphite/70"
-                  >
+                <td className={CELL_LINK_TD}>
+                  <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} tabular-nums text-graphite/70`}>
                     {order.customer.phonePrimary}
                   </Link>
                 </td>
-                <td className="p-0">
+                <td className={CELL_LINK_TD}>
                   <Link
                     href={href}
                     tabIndex={-1}
-                    className={`block px-3 py-3 tabular-nums ${isOverdue ? "font-semibold text-amber" : "text-graphite/70"}`}
+                    className={`${CELL_LINK.app} tabular-nums ${isOverdue ? "font-semibold text-amber" : "text-graphite/70"}`}
                   >
                     {order.deliveryDate ? formatDate(order.deliveryDate) : "—"}
                   </Link>
                 </td>
-                <td className="p-0">
-                  <Link
-                    href={href}
-                    tabIndex={-1}
-                    className="block px-3 py-3 text-right tabular-nums text-graphite"
-                  >
+                <td className={CELL_LINK_TD}>
+                  <Link href={href} tabIndex={-1} className={`${CELL_LINK.app} text-right tabular-nums text-graphite`}>
                     {suitCount}
                   </Link>
                 </td>
-                <td className="p-0">
+                <td className={CELL_LINK_TD}>
                   <Link
                     href={href}
                     tabIndex={-1}
-                    className={`block px-3 py-3 text-right tabular-nums ${Number(order.balanceAmount) > 0 ? "font-medium text-amber" : "text-graphite/40"}`}
+                    className={`${CELL_LINK.app} text-right tabular-nums ${Number(order.balanceAmount) > 0 ? "font-medium text-amber" : "text-graphite/40"}`}
                   >
                     {formatMoney(order.balanceAmount)}
                   </Link>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-4 py-2.5">
                   <OrderStatusForm
                     customerId={order.customerId}
                     orderId={order.id}
@@ -134,22 +120,17 @@ export function OrderBoardTable({
                     redirectTo={redirectTo}
                   />
                 </td>
-                <td className="py-2.5 pr-4">
+                <td className="py-2.5 pr-4 text-right">
                   <DeleteOrderIconButton
                     customerId={order.customerId}
                     orderId={order.id}
                     orderNumberDisplay={formatOrderNumber(order.orderNumber)}
                   />
                 </td>
-              </tr>
+              </Tr>
             );
           })}
         </tbody>
-      </table>
-    </div>
+    </DataTable>
   );
-}
-
-function Th({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <th className={`px-3 py-2.5 font-semibold ${className}`}>{children}</th>;
 }

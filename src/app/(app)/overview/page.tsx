@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Prisma } from "@prisma/client";
+import { FilePlus2, Search, UserPlus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { requireShopId } from "@/lib/tenancy/shop-context";
@@ -7,95 +9,149 @@ import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDate, formatMoney, formatOrderNumber, formatRelativeTime } from "@/lib/format";
+import { WorkList } from "@/components/dashboard/work-list";
+import { WeekAhead, type DayLoad } from "@/components/dashboard/week-ahead";
+import { formatDate, formatMoney } from "@/lib/format";
 import { getTodayRange } from "@/lib/date-range";
 import { en } from "@/lib/locale";
 import type { Metadata } from "next";
 
-// Page title for the browser tab / history entry (and, on the print
-// routes, the browser's own printed page header). The root layout's
-// metadata.title template turns this into "Dashboard · Sui Dhaga".
 export const metadata: Metadata = { title: "Dashboard" };
 
-// Step 46 — the real Dashboard, replacing the Step 45 placeholder.
-// /dashboard remains S1 Search/Home, completely untouched, at its own
-// URL — this is a separate screen.
+// The shop's home screen — a worklist, not a feed.
 //
-// Every number here is a real, existing Prisma query — the same
-// where-clauses dashboard's old bottom-strip logic and the Order
-// Board's own tab counts already use (copied, not imported, per the
-// "smallest safe change" rule: neither of those working files is
-// touched to extract a shared helper). No schema change, no new
-// business logic, nothing fabricated.
+// This page used to end in two lists: the eight newest orders and the
+// six newest customers. Both were true and neither was work. "Who was
+// added recently" is not a question a counter asks, and a mixed list of
+// recent orders cannot be acted on because the orders in it are at
+// every stage at once. The owner opening this screen in the morning has
+// exactly three questions, and now gets each one as its own list of
+// real orders with a name and a phone number against it:
 //
-// Recent Orders is the deliberate fix for the Step 43 finding: a
-// freshly-created order (status NEW, delivery date ~7 days out) doesn't
-// satisfy any of the Order Board's three tabs by design — this section
-// shows every recent order regardless of status/date, newest first, so
-// it's immediately findable right after being saved.
+//   1. What has to go out today?
+//   2. What is already late?           ← the one that loses customers
+//   3. What is finished and still on the rack, unpaid?
+//
+// Then the business read: what came in today, what is owed, and the
+// shape of the week so a spike on Thursday is visible on Monday.
+//
+// Every query here is scoped to one shop. A dashboard that silently
+// aggregated across tenants would be the most visible possible leak:
+// another shop's revenue on this shop's home screen.
+
+/** How many rows each worklist shows before deferring to the Order Board. */
+const LIST_LIMIT = 6;
+
+// `satisfies`, not `as const`: a readonly literal is awkward for
+// Prisma's select types to narrow through, and this keeps the object
+// checked against the real OrderSelect while still inferring the exact
+// row shape at each call site.
+const ORDER_FIELDS = {
+  id: true,
+  orderNumber: true,
+  customerId: true,
+  status: true,
+  deliveryDate: true,
+  balanceAmount: true,
+  customer: { select: { name: true, phonePrimary: true } },
+} satisfies Prisma.OrderSelect;
+
 export default async function OverviewPage() {
   const session = await getSession();
   if (!session) {
     return null;
   }
-  // Multi-tenancy — every query on this page is scoped to this one
-  // shop. A dashboard that silently aggregated across tenants would be
-  // the most visible possible leak: another shop's revenue and order
-  // counts on this shop's home screen.
   const shopId = await requireShopId();
 
   const { start: todayStart, end: todayEnd } = getTodayRange();
+  // The week-ahead window starts tomorrow and runs six more days, so
+  // "today" is counted once — on the Due Today card — and never also
+  // inside the forecast.
+  const weekEnd = new Date(todayStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
 
-  const [dueTodayCount, overdueCount, readyCount, outstandingResult, shopSettings, recentOrders, recentCustomers] =
-    await Promise.all([
-      // Same where-clause as dashboard/page.tsx's existing bottom strip.
-      prisma.order.count({
-        where: { shopId, deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
-      }),
-      // Same where-clause as dashboard/page.tsx's existing bottom strip.
-      prisma.order.count({
-        where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
-      }),
-      // Same where-clause as the Order Board's own Ready tab count.
-      prisma.order.count({ where: { shopId, status: "READY" } }),
-      // Same where-clause as dashboard/page.tsx's existing bottom strip.
-      // Step 63 — Delivered orders excluded (their balance still exists
-      // on the order row, just no longer counted here).
-      prisma.order.aggregate({
-        where: { shopId, balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
-        _sum: { balanceAmount: true },
-      }),
-      prisma.shopSettings.findUnique({ where: { shopId } }),
-      prisma.order.findMany({
-        where: { shopId },
-        orderBy: { createdAt: "desc" },
-        take: 8,
-        select: {
-          id: true,
-          orderNumber: true,
-          customerId: true,
-          status: true,
-          deliveryDate: true,
-          balanceAmount: true,
-          customer: { select: { name: true } },
-        },
-      }),
-      prisma.customer.findMany({
-        where: { shopId, deletedAt: null },
-        orderBy: { createdAt: "desc" },
-        take: 6,
-        select: { id: true, name: true, phonePrimary: true, createdAt: true },
-      }),
-    ]);
+  const [
+    takenToday,
+    dueToday,
+    overdue,
+    readyForCollection,
+    outstandingResult,
+    weekOrders,
+    overdueCount,
+    readyCount,
+    shopSettings,
+  ] = await Promise.all([
+    // What came in today. This replaces the old "recent orders" feed and
+    // does its one genuinely useful job — finding the order you just
+    // saved — while also answering "how did today go".
+    prisma.order.findMany({
+      where: { shopId, createdAt: { gte: todayStart, lt: todayEnd } },
+      orderBy: { createdAt: "desc" },
+      select: { ...ORDER_FIELDS, totalAmount: true, advanceAmount: true },
+    }),
+    prisma.order.findMany({
+      where: { shopId, deliveryDate: { gte: todayStart, lt: todayEnd }, status: { not: "DELIVERED" } },
+      orderBy: { orderNumber: "asc" },
+      take: LIST_LIMIT,
+      select: ORDER_FIELDS,
+    }),
+    prisma.order.findMany({
+      where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } },
+      // Worst first: the order that has been late longest is the one
+      // the shop is most at risk of losing a customer over.
+      orderBy: { deliveryDate: "asc" },
+      take: LIST_LIMIT,
+      select: ORDER_FIELDS,
+    }),
+    // Finished and waiting to be handed over. Every row here is both
+    // rack space and, usually, an unpaid balance.
+    prisma.order.findMany({
+      where: { shopId, status: "READY" },
+      orderBy: { deliveryDate: "asc" },
+      take: LIST_LIMIT,
+      select: ORDER_FIELDS,
+    }),
+    prisma.order.aggregate({
+      where: { shopId, balanceAmount: { gt: 0 }, status: { not: "DELIVERED" } },
+      _sum: { balanceAmount: true },
+    }),
+    // Only the delivery dates are needed to draw the week; fetching
+    // whole orders to count them would be wasteful.
+    prisma.order.findMany({
+      where: {
+        shopId,
+        deliveryDate: { gte: todayStart, lt: weekEnd },
+        status: { not: "DELIVERED" },
+      },
+      select: { deliveryDate: true },
+    }),
+    prisma.order.count({ where: { shopId, deliveryDate: { lt: todayStart }, status: { not: "DELIVERED" } } }),
+    prisma.order.count({ where: { shopId, status: "READY" } }),
+    prisma.shopSettings.findUnique({ where: { shopId } }),
+  ]);
 
-  const outstandingTotal = outstandingResult._sum.balanceAmount ?? 0;
+  const dueTodayCount = dueToday.length;
+  const outstandingTotal = Number(outstandingResult._sum.balanceAmount ?? 0);
+  const bookedToday = takenToday.reduce((sum, order) => sum + Number(order.totalAmount), 0);
+  const advancesToday = takenToday.reduce((sum, order) => sum + Number(order.advanceAmount), 0);
+
+  // One bucket per day, including the empty ones — a forecast that skips
+  // the quiet days misrepresents the shape of the week.
+  const week: DayLoad[] = Array.from({ length: 7 }, (_, offset) => {
+    const date = new Date(todayStart);
+    date.setDate(date.getDate() + offset);
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    return {
+      date,
+      count: weekOrders.filter((o) => o.deliveryDate && o.deliveryDate >= date && o.deliveryDate < next).length,
+    };
+  });
+
   const shopName = shopSettings?.name || en.app.name;
-  // Same check the Settings page makes. Surfaced here as well because
-  // Settings is the one screen a shop has no reason to open on its own —
-  // without this, the gap is only discovered when a customer is handed a
-  // receipt with no phone number on it. This page already reads
-  // shopSettings for the greeting above, so it costs no extra query.
+  // Surfaced here because Settings is the one screen a shop has no
+  // reason to open on its own — without this the gap is discovered when
+  // a customer is handed a receipt with no phone number on it.
   const needsShopDetails = !shopSettings?.name?.trim() || !shopSettings?.phone?.trim();
 
   return (
@@ -111,11 +167,8 @@ export default async function OverviewPage() {
         </div>
 
         {needsShopDetails && (
-          // A prompt, not an alarm. Filled amber with a full border made
-          // the least urgent thing on the page the loudest — it outranked
-          // the overdue count sitting right beneath it. A left accent
-          // carries the same meaning at a fraction of the volume, and the
-          // action reads as the link it is.
+          // A prompt, not an alarm. A left accent carries the same
+          // meaning as a filled amber banner at a fraction of the volume.
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-amber bg-amber/[0.07] py-2.5 pl-4 pr-3">
             <p className="text-sm text-graphite/80">{en.dashboard.setupNeeded}</p>
             <Button href="/settings?view=profile" variant="secondary" size="sm">
@@ -124,17 +177,15 @@ export default async function OverviewPage() {
           </div>
         )}
 
-        {/* Stats — same four numbers already shown on S1's bottom strip
-            (Due today/Overdue/Outstanding) plus Ready (Order Board's own
-            count), just given real visual presence here.
-            Step 47 — each card now links to its corresponding Order Board
-            view via the board's existing `?tab=` mechanism. Outstanding
-            links to a new `outstanding` tab added to the Order Board in
-            this same step (see src/app/orders/page.tsx), scoped with the
-            exact same balanceAmount > 0 filter this card's own number
-            already uses — so the destination always matches what's shown
-            here. */}
+        {/* The day in four numbers. Each is about TODAY or about money
+            owed right now — nothing here is an all-time total, because a
+            lifetime order count tells a shop nothing it can act on. */}
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard
+            label="Taken today"
+            value={takenToday.length}
+            footnote={takenToday.length > 0 ? `${formatMoney(bookedToday)} booked` : undefined}
+          />
           <StatCard label={en.search.dueToday} value={dueTodayCount} href="/orders?tab=due-today" />
           <StatCard
             label={en.search.overdue}
@@ -145,113 +196,102 @@ export default async function OverviewPage() {
           <StatCard
             label={en.search.outstanding}
             value={formatMoney(outstandingTotal)}
-            tone={Number(outstandingTotal) > 0 ? "attention" : "neutral"}
+            tone={outstandingTotal > 0 ? "attention" : "neutral"}
             href="/orders?tab=outstanding"
-          />
-          <StatCard
-            label={en.orderBoard.tabReady}
-            value={readyCount}
-            tone={readyCount > 0 ? "positive" : "neutral"}
-            href="/orders?tab=ready"
           />
         </div>
 
-        {/* The shop's three ways in, ranked.
-            They were three buttons of identical weight, which made the
-            reader choose between them every time instead of recognising
-            the one they almost always want. Taking an order IS the job;
-            it leads. Adding a customer without an order is a real but
-            secondary case. Searching is navigation, not an action, so it
-            reads as a link. */}
-        {/* The shop's three ways in, ranked. They were three buttons
-            of identical weight, which made the reader choose between
-            them every time instead of recognising the one they almost
-            always want. Taking an order IS the job. */}
+        {/* Taking an order IS the job, so it leads. Adding a customer
+            without an order is a real but secondary case, and searching
+            is navigation rather than an action.
+            Each carries its own icon: three text-only buttons in a row
+            all read as one undifferentiated block, and the shape of a
+            glyph is recognised faster than a label is read by someone
+            who makes this same choice forty times a day. */}
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
           <Button href="/customers/new/order" variant="primary">
-            {en.search.newCustomer}
+            <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+            {en.search.newCustomer.replace(/^\+\s*/, "")}
           </Button>
           <Button href="/customers/new" variant="secondary">
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
             {en.search.newCustomerOnly}
           </Button>
           <Button href="/dashboard" variant="ghost">
+            <Search className="h-4 w-4" aria-hidden="true" />
             {en.dashboard.quickActionSearch}
           </Button>
         </div>
 
-        {/* Recent activity — two columns, matching S2's own established
-            "wider list + narrower list" grid convention. */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
+        {/* The two act-now lists, side by side and equally weighted:
+            one is the day's promise, the other is the day's debt. */}
+        {/* items-start, not the default stretch: a card with two rows
+            in it should be two rows tall, not padded out to match
+            whatever is beside it. */}
+        <div className="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
           <SectionCard
-            title={en.dashboard.recentOrders}
+            title="Due today"
             action={
-              <Link href="/orders" className="text-xs font-medium text-indigo hover:underline">
-                {en.dashboard.viewOrderBoard}
-              </Link>
+              dueTodayCount > 0 ? (
+                <Link href="/orders?tab=due-today" className="text-xs font-medium text-indigo hover:underline">
+                  Open board
+                </Link>
+              ) : undefined
             }
           >
-            {recentOrders.length === 0 ? (
-              <p className="text-sm text-graphite/50">{en.dashboard.recentOrdersEmpty}</p>
-            ) : (
-              <ul className="divide-y divide-rule/60">
-                {recentOrders.map((order) => (
-                  <li key={order.id}>
-                    <Link
-                      href={`/customers/${order.customerId}/orders/${order.id}`}
-                      className="flex items-center gap-3 py-2.5 text-sm transition hover:bg-paper"
-                    >
-                      {/* A bare red "1" read as an error marker, not as
-                          an order number. The hash says what it is, and
-                          graphite keeps ink reserved for things the
-                          reader is meant to act on. */}
-                      <span className="w-12 flex-none tabular-nums font-semibold text-graphite/70">
-                        <span aria-hidden="true" className="text-graphite/35">#</span>
-                        {formatOrderNumber(order.orderNumber)}
-                      </span>
-                      <span className="min-w-[7rem] flex-1 truncate text-graphite">{order.customer.name}</span>
-                      <span className="hidden flex-none tabular-nums text-graphite/60 sm:inline">
-                        {order.deliveryDate ? formatDate(order.deliveryDate) : "—"}
-                      </span>
-                      <span
-                        className={`w-24 flex-none text-right tabular-nums ${
-                          Number(order.balanceAmount) > 0 ? "text-amber" : "text-graphite/40"
-                        }`}
-                      >
-                        {Number(order.balanceAmount) > 0 ? formatMoney(order.balanceAmount) : en.dashboard.noBalance}
-                      </span>
-                      <span className="flex-none">
-                        <StatusBadge status={order.status} />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <WorkList orders={dueToday} emptyMessage="Nothing promised for today." />
           </SectionCard>
 
-          <SectionCard title={en.dashboard.recentCustomers}>
-            {recentCustomers.length === 0 ? (
-              <p className="text-sm text-graphite/50">{en.dashboard.recentCustomersEmpty}</p>
-            ) : (
-              <ul className="divide-y divide-rule/60">
-                {recentCustomers.map((customer) => (
-                  <li key={customer.id}>
-                    <Link
-                      href={`/customers/${customer.id}`}
-                      className="block py-2.5 text-sm transition hover:bg-paper"
-                    >
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 truncate font-medium text-graphite">{customer.name}</span>
-                        <span className="flex-none text-xs text-graphite/50">{formatRelativeTime(customer.createdAt)}</span>
-                      </span>
-                      <span className="mt-0.5 block tabular-nums text-xs text-graphite/60">{customer.phonePrimary}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <SectionCard
+            title={`Overdue${overdueCount > 0 ? ` · ${overdueCount}` : ""}`}
+            action={
+              overdueCount > LIST_LIMIT ? (
+                <Link href="/orders?tab=overdue" className="text-xs font-medium text-indigo hover:underline">
+                  See all {overdueCount}
+                </Link>
+              ) : undefined
+            }
+          >
+            <WorkList orders={overdue} emptyMessage="Nothing is late." showDate datePast />
           </SectionCard>
         </div>
+
+        <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_300px]">
+          <SectionCard
+            title="Ready for collection"
+            action={
+              readyCount > LIST_LIMIT ? (
+                <Link href="/orders?tab=ready" className="text-xs font-medium text-indigo hover:underline">
+                  See all {readyCount}
+                </Link>
+              ) : undefined
+            }
+          >
+            <WorkList orders={readyForCollection} emptyMessage="Nothing waiting to be picked up." />
+          </SectionCard>
+
+          <SectionCard title="Next seven days">
+            <WeekAhead days={week} />
+          </SectionCard>
+        </div>
+
+        {/* Today's intake, last: it is the end-of-day read, not the
+            morning one, and it doubles as "where is the order I just
+            saved" — the one job the old Recent Orders feed actually did. */}
+        {takenToday.length > 0 && (
+          <div className="mt-5">
+            <SectionCard
+              title="Taken today"
+              action={
+                <span className="text-xs tabular-nums text-graphite/55">
+                  {formatMoney(bookedToday)} booked · {formatMoney(advancesToday)} advance
+                </span>
+              }
+            >
+              <WorkList orders={takenToday.slice(0, LIST_LIMIT)} emptyMessage="" showDate />
+            </SectionCard>
+          </div>
+        )}
       </PageContainer>
     </main>
   );

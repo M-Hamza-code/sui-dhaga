@@ -13,25 +13,38 @@
 // processSyncQueue() fire-and-forget. No second deletion mechanism.
 import { useState } from "react";
 import { enqueueDeleteOrder, processSyncQueue } from "@/lib/offline/sync-engine";
+import { useToast } from "@/components/ui/toast";
 import { en } from "@/lib/locale";
 
+/**
+ * The confirm step moved OUT of this hook and into the call sites,
+ * which now wrap their button in <ConfirmDialog>.
+ *
+ * It had to: window.confirm() blocks synchronously and can be called
+ * from anywhere, which is why it was convenient to bury in here. A real
+ * dialog is a component — it has to be rendered, so the decision of
+ * what the confirmation says belongs where the button is. The hook
+ * keeps the part that was always its job: enqueue, sync, report.
+ */
 export function useDeleteOrder(customerId: string, orderId: string, orderNumberDisplay: string) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function deleteOrder(onDeleted: () => void) {
-    const confirmed = window.confirm(en.orderDetail.deleteOrderConfirmTemplate.replace("{order}", orderNumberDisplay));
-    if (!confirmed) return;
-
     setError(null);
     setDeleting(true);
 
     const result = await enqueueDeleteOrder(customerId, orderId);
     if (!result.queued) {
-      setError(result.message ?? en.orderDetail.deleteOrderFailed);
+      const message = result.message ?? en.orderDetail.deleteOrderFailed;
+      setError(message);
       setDeleting(false);
+      toast.error("Order not deleted", message);
       return;
     }
+
+    toast.success(`Order ${orderNumberDisplay} deleted`);
 
     // Fire-and-forget, same as every other local-first mutation in this
     // app — the deletion is already durable locally regardless of

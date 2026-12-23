@@ -1,7 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { Button } from "@/components/ui/button";
+import { ShopUrl } from "@/components/platform/shop-url";
 import { requirePlatformAdmin } from "@/lib/tenancy/platform-auth";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { ShopStateControl } from "@/components/platform/shop-state-control";
@@ -60,22 +62,24 @@ export default async function PlatformShopPage({
 
   return (
     <>
-      <Link
-        href="/platform"
-        className="inline-block rounded-sm text-sm text-console-muted transition hover:text-console-text focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
-      >
-        ← Overview
-      </Link>
+      <Button href="/platform" tone="console" variant="ghost" size="sm" className="-ml-3">
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Overview
+      </Button>
 
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight text-console-text">{shop.name}</h1>
             <ShopStateBadge isActive={shop.isActive} />
           </div>
-          <p className="mt-1 font-mono text-xs text-console-faint">
-            {shop.slug} · codes {shop.codePrefix}-000001 · added {formatDate(shop.createdAt)}
+          <p className="mt-1 text-xs text-console-faint">
+            Customer codes <span className="font-mono text-console-muted">{shop.codePrefix}-000001</span> · added{" "}
+            {formatDate(shop.createdAt)}
           </p>
+          <div className="mt-3">
+            <ShopUrl slug={shop.slug} />
+          </div>
         </div>
         <ShopStateControl shopId={shop.id} shopName={shop.name} isActive={shop.isActive} />
       </div>
@@ -179,7 +183,7 @@ function Lifetime({ label, value, dim = false }: { label: string; value: string;
 
 function Panel({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-sm border border-console-line bg-console-surface p-5">
+    <section className="rounded-md border border-console-line bg-console-surface p-5">
       <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-console-text">{title}</h2>
       <p className="mt-1 text-xs text-console-faint">{hint}</p>
       <div className="mt-4">{children}</div>
@@ -191,7 +195,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
       <dt className="text-xs text-console-faint">{label}</dt>
-      <dd className="min-w-0 truncate text-sm text-white/85">{value}</dd>
+      <dd className="min-w-0 truncate text-sm text-console-text">{value}</dd>
     </div>
   );
 }

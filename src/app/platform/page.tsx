@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { listShopSummaries, totalsFrom } from "@/lib/tenancy/platform-metrics";
 import { DEFAULT_RANGE, RANGE_DAYS, isRangeKey, loadPlatformTrends } from "@/lib/tenancy/platform-analytics";
@@ -47,13 +47,10 @@ export default async function PlatformOverviewPage({
 
         <div className="flex items-center gap-2.5">
           <RangeTabs active={range} />
-          <Link
-            href="/platform/shops/new"
-            className="inline-flex items-center gap-1.5 rounded-md bg-console-accent px-3.5 py-2 text-xs font-semibold text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent focus-visible:ring-offset-2 focus-visible:ring-offset-console-bg"
-          >
+          <Button href="/platform/shops/new" tone="console" variant="primary" size="sm">
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             New shop
-          </Link>
+          </Button>
         </div>
       </div>
 
@@ -99,13 +96,10 @@ function EmptyConsole() {
       <p className="mx-auto mt-2 max-w-sm text-sm text-console-faint">
         A shop is a tailoring business with its own customers, orders and staff. Nothing is shared between them.
       </p>
-      <Link
-        href="/platform/shops/new"
-        className="mt-6 inline-flex items-center gap-1.5 rounded-md bg-console-accent px-4 py-2 text-xs font-semibold text-console-bg transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-console-accent"
-      >
+      <Button href="/platform/shops/new" tone="console" variant="primary" className="mt-6">
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         Add the first shop
-      </Link>
+      </Button>
     </div>
   );
 }
