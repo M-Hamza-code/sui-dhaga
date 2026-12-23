@@ -84,12 +84,15 @@ export function SignInScreen({
           )}
         </div>
 
-        {/* The Nastaliq mark is the product's own voice and the reason
-            this screen does not read as generic SaaS. Kept at the foot,
-            quiet, rather than competing with the heading. */}
-        <p dir="rtl" className="font-nastaliq text-2xl leading-[1.9] text-white/30">
-          {en.app.nameUrdu}
-        </p>
+        {/* Deliberately no Nastaliq mark here.
+            en.app.nameUrdu is "سوئی دھاگہ" — Sui Dhaga's name, not the
+            platform's. Printing it on the shared sign-in screen is the
+            same multi-tenancy bug as the old hardcoded tagline, just in
+            another script: every other shop would arrive at Stitch Hub
+            and be greeted by a competitor's name. The shop's identity
+            belongs on /<shop-slug>, where it is read from that shop's
+            own row. */}
+        <p className="text-xs text-white/25">Used by tailoring shops across Pakistan.</p>
       </section>
 
       {/* ── The form ───────────────────────────────────────────────── */}
